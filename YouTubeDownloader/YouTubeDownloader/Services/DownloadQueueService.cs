@@ -20,6 +20,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
         public CancellationTokenSource Cts { get; } = new();
         public volatile bool IsPaused;
         public volatile bool IsCancelled;
+        public volatile bool IsFinished;
     }
 
     private readonly ConcurrentDictionary<Guid, ActiveTaskRun> _activeRuns = new();
@@ -357,20 +358,28 @@ public sealed class DownloadQueueService : IDownloadQueueService
         {
             var progress = new Progress<DownloadProgressUpdate>(update =>
             {
-                if (run.IsPaused || run.IsCancelled || run.Cts.IsCancellationRequested)
+                if (run.IsPaused || run.IsCancelled || run.IsFinished || run.Cts.IsCancellationRequested)
                 {
                     return;
                 }
 
                 RunOnUiThread(() =>
                 {
-                    task.Status = update.Status;
-                    task.ProgressPercentage = update.Percentage;
-                    task.DownloadedBytes = update.DownloadedBytes;
-                    task.TotalBytes = update.TotalBytes;
-                    task.BytesPerSecond = update.BytesPerSecond;
-                    task.EstimatedRemaining = update.EstimatedRemaining;
-                    task.StatusDetail = update.Detail;
+                    lock (run)
+                    {
+                        if (run.IsPaused || run.IsCancelled || run.IsFinished || run.Cts.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        task.Status = update.Status;
+                        task.ProgressPercentage = update.Percentage;
+                        task.DownloadedBytes = update.DownloadedBytes;
+                        task.TotalBytes = update.TotalBytes;
+                        task.BytesPerSecond = update.BytesPerSecond;
+                        task.EstimatedRemaining = update.EstimatedRemaining;
+                        task.StatusDetail = update.Detail;
+                    }
                 });
 
                 RaiseActivityChanged();
@@ -378,20 +387,31 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
             await _downloadEngine.ExecuteDownloadAsync(task, progress, run.Cts.Token);
 
-            if (run.IsPaused || run.IsCancelled || run.Cts.IsCancellationRequested)
+            var aborted = false;
+            RunOnUiThread(() =>
+            {
+                lock (run)
+                {
+                    if (run.IsPaused || run.IsCancelled || run.Cts.IsCancellationRequested)
+                    {
+                        aborted = true;
+                        return;
+                    }
+
+                    run.IsFinished = true;
+                    task.Status = DownloadStatus.Completed;
+                    task.ProgressPercentage = 100;
+                    task.BytesPerSecond = 0;
+                    task.EstimatedRemaining = TimeSpan.Zero;
+                    task.StatusDetail = "Completed";
+                    task.CompletedAt = DateTimeOffset.UtcNow;
+                }
+            });
+
+            if (aborted)
             {
                 return;
             }
-
-            RunOnUiThread(() =>
-            {
-                task.Status = DownloadStatus.Completed;
-                task.ProgressPercentage = 100;
-                task.BytesPerSecond = 0;
-                task.EstimatedRemaining = TimeSpan.Zero;
-                task.StatusDetail = "Completed";
-                task.CompletedAt = DateTimeOffset.UtcNow;
-            });
 
             await _storage.SaveQueueItemAsync(task);
             await RecordHistorySafeAsync(task);
@@ -403,19 +423,23 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
         catch (Exception ex) when (ex is OperationCanceledException || ex is AppDownloadException { Category: ErrorCategory.Cancelled })
         {
+            run.IsFinished = true;
             var isPaused = run.IsPaused;
             RunOnUiThread(() =>
             {
-                // Do not overwrite if the task has already been resumed and re-queued by the user
-                if (isPaused && task.Status == DownloadStatus.Queued)
+                lock (run)
                 {
-                    return;
-                }
+                    // Do not overwrite if the task has already been resumed by the user
+                    if (isPaused && task.Status != DownloadStatus.Paused)
+                    {
+                        return;
+                    }
 
-                task.Status = isPaused ? DownloadStatus.Paused : DownloadStatus.Cancelled;
-                task.BytesPerSecond = 0;
-                task.EstimatedRemaining = null;
-                task.StatusDetail = isPaused ? "Paused" : "Cancelled";
+                    task.Status = isPaused ? DownloadStatus.Paused : DownloadStatus.Cancelled;
+                    task.BytesPerSecond = 0;
+                    task.EstimatedRemaining = null;
+                    task.StatusDetail = isPaused ? "Paused" : "Cancelled";
+                }
             });
 
             await _storage.SaveQueueItemAsync(task);
@@ -426,6 +450,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
         catch (Exception ex)
         {
+            run.IsFinished = true;
             var category = ex is AppDownloadException ade ? ade.Category : ErrorCategory.Unknown;
             var autoRetryCap = Math.Min(_settingsService.Current.AutomaticRetryCount, _settingsService.Current.MaxRetryAttempts);
             var canAutoRetry = category == ErrorCategory.NetworkFailure && task.RetryCount < autoRetryCap;
@@ -437,10 +462,13 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
                 RunOnUiThread(() =>
                 {
-                    task.RetryCount++;
-                    task.Status = DownloadStatus.Queued;
-                    task.BytesPerSecond = 0;
-                    task.StatusDetail = $"Retrying ({task.RetryCount}/{autoRetryCap})...";
+                    lock (run)
+                    {
+                        task.RetryCount++;
+                        task.Status = DownloadStatus.Queued;
+                        task.BytesPerSecond = 0;
+                        task.StatusDetail = $"Retrying ({task.RetryCount}/{autoRetryCap})...";
+                    }
                 });
 
                 await _storage.SaveQueueItemAsync(task);
@@ -451,13 +479,16 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
                 RunOnUiThread(() =>
                 {
-                    task.Status = DownloadStatus.Failed;
-                    task.BytesPerSecond = 0;
-                    task.EstimatedRemaining = null;
-                    task.ErrorCategory = category;
-                    task.ErrorMessage = ex.Message;
-                    task.StatusDetail = "Failed";
-                    task.CompletedAt = DateTimeOffset.UtcNow;
+                    lock (run)
+                    {
+                        task.Status = DownloadStatus.Failed;
+                        task.BytesPerSecond = 0;
+                        task.EstimatedRemaining = null;
+                        task.ErrorCategory = category;
+                        task.ErrorMessage = ex.Message;
+                        task.StatusDetail = "Failed";
+                        task.CompletedAt = DateTimeOffset.UtcNow;
+                    }
                 });
 
                 await _storage.SaveQueueItemAsync(task);

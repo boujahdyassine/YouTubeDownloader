@@ -86,15 +86,21 @@ jobs:
       - name: Install Inno Setup 6
         shell: pwsh
         run: |
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
+          $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
             choco install innosetup -y --no-progress
           }
 
       - name: Build Windows x64 Installer (.exe)
         shell: pwsh
         run: |
-          $output = & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" YouTubeDownloader/installer/YouTubeDownloader.iss 2>&1 | Out-String
+          $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) could not be located." }
+          $output = & $iscc YouTubeDownloader/installer/YouTubeDownloader.iss 2>&1 | Out-String
           $code = $LASTEXITCODE
           Write-Host $output
           if ($code -ne 0) {

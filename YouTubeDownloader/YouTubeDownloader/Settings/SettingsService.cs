@@ -124,7 +124,14 @@ public sealed class SettingsService : ISettingsService
 
         try
         {
-            var full = Path.GetFullPath(path.Trim());
+            var trimmed = path.Trim();
+            if (!Path.IsPathFullyQualified(trimmed))
+            {
+                errorMessage = "Path must be a full rooted directory path.";
+                return false;
+            }
+
+            var full = Path.GetFullPath(trimmed);
             if (!Path.IsPathRooted(full))
             {
                 errorMessage = "Path must be a rooted directory path.";
