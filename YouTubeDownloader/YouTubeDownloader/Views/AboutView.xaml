@@ -1,0 +1,51 @@
+<UserControl x:Class="YouTubeDownloader.Views.AboutView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:YouTubeDownloader.Helpers">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="StreamVault YouTube Downloader" FontSize="20" FontWeight="Bold" />
+                    <TextBlock Text="{Binding AppVersion, StringFormat=Version {0}}"
+                               Foreground="{DynamicResource AccentSecondaryBrush}" FontSize="13.5" Margin="0,4,0,12" />
+                    <TextBlock Text="Native C# (.NET 8 / WPF) desktop application for downloading and organizing permitted YouTube videos, playlists, and channels with FFmpeg muxing and metadata tagging."
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="13.5" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Runtime &amp; Dependencies" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,12" />
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock Text="Target Runtime" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding RuntimeInfo}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock Text="FFmpeg Engine" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding FfmpegVersion}" HorizontalAlignment="Right" FontWeight="SemiBold" MaxWidth="420" />
+                    </Grid>
+                    <Grid>
+                        <TextBlock Text="Update Status" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding UpdateStatus}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Content="Check for Updates" Command="{Binding CheckForUpdatesCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,10,0" />
+                        <Button Content="Open Logs Folder" Command="{Binding OpenLogsFolderCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="Compliance &amp; Responsible Use" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <TextBlock Text="This application does not implement DRM circumvention, authentication bypasses, or access-control bypasses. Use it only to download content when you have permission and applicable platform terms allow it."
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="13" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Nav_Dashboard" xml:space="preserve"><value>لوحة التحكم</value></data>
+  <data name="Nav_NewDownload" xml:space="preserve"><value>تنزيل جديد</value></data>
+  <data name="Nav_Queue" xml:space="preserve"><value>قائمة الانتظار</value></data>
+  <data name="Nav_History" xml:space="preserve"><value>السجل</value></data>
+  <data name="Nav_Library" xml:space="preserve"><value>المكتبة</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>الإعدادات</value></data>
+  <data name="Nav_About" xml:space="preserve"><value>حول التطبيق</value></data>
+  <data name="Dashboard_Subtitle" xml:space="preserve"><value>نظرة عامة على التنزيلات والنشاط ومساحة التخزين المستخدمة</value></data>
+  <data name="Dashboard_RecentDownloads" xml:space="preserve"><value>أحدث التنزيلات</value></data>
+  <data name="Metric_TotalVideos" xml:space="preserve"><value>الفيديوهات المنزلة</value></data>
+  <data name="Metric_TotalPlaylists" xml:space="preserve"><value>قوائم التشغيل</value></data>
+  <data name="Metric_StorageUsed" xml:space="preserve"><value>المساحة المستخدمة</value></data>
+  <data name="Metric_ActiveDownloads" xml:space="preserve"><value>التنزيلات النشطة</value></data>
+  <data name="Metric_Completed" xml:space="preserve"><value>المكتملة</value></data>
+  <data name="Action_NewDownload" xml:space="preserve"><value>تنزيل جديد</value></data>
+  <data name="Action_Analyze" xml:space="preserve"><value>تحليل</value></data>
+  <data name="Action_Cancel" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="Action_AddToQueue" xml:space="preserve"><value>إضافة إلى القائمة</value></data>
+  <data name="Action_SaveSettings" xml:space="preserve"><value>حفظ الإعدادات</value></data>
+  <data name="NewDownload_Prompt" xml:space="preserve"><value>أدخل رابط فيديو أو قائمة تشغيل أو قناة يوتيوب</value></data>
+  <data name="NewDownload_Options" xml:space="preserve"><value>خيارات التنزيل</value></data>
+  <data name="Queue_Subtitle" xml:space="preserve"><value>إدارة التنزيلات النشطة والمتوقفة مؤقتاً والمكتملة</value></data>
+  <data name="Empty_RecentDownloadsTitle" xml:space="preserve"><value>لا توجد تنزيلات بعد</value></data>
+  <data name="Empty_RecentDownloadsDesc" xml:space="preserve"><value>ابدأ تنزيلاً جديداً لمتابعة ملفاتك ومساحة التخزين هنا.</value></data>
+  <data name="Empty_QueueTitle" xml:space="preserve"><value>قائمة الانتظار فارغة</value></data>
+  <data name="Empty_QueueDesc" xml:space="preserve"><value>قم بتحليل رابط فيديو أو قائمة تشغيل لإضافة مهام جديدة.</value></data>
+  <data name="Empty_HistoryTitle" xml:space="preserve"><value>لا يوجد سجل تنزيلات</value></data>
+  <data name="Empty_HistoryDesc" xml:space="preserve"><value>ستظهر هنا التنزيلات المكتملة والفاشلة والملغاة.</value></data>
+  <data name="Empty_LibraryTitle" xml:space="preserve"><value>المكتبة المحلية فارغة</value></data>
+  <data name="Empty_LibraryDesc" xml:space="preserve"><value>سيتم تنظيم ملفات الوسائط المنزلة هنا تلقائياً.</value></data>
+  <data name="Settings_General" xml:space="preserve"><value>عام</value></data>
+  <data name="Settings_Downloads" xml:space="preserve"><value>التنزيلات</value></data>
+  <data name="Settings_Appearance" xml:space="preserve"><value>المظهر</value></data>
+  <data name="Settings_Advanced" xml:space="preserve"><value>متقدم</value></data>
+</root>

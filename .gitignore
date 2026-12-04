@@ -1,0 +1,20 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# .NET / Visual Studio
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.db
+*.db-wal
+*.db-shm
+TestResults/

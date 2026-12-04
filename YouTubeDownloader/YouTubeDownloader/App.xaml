@@ -1,0 +1,53 @@
+<Application x:Class="YouTubeDownloader.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:YouTubeDownloader.Converters"
+             xmlns:viewModels="clr-namespace:YouTubeDownloader.ViewModels"
+             xmlns:views="clr-namespace:YouTubeDownloader.Views"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Controls/LucideIcons.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Themes/SharedStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Global Value Converters -->
+            <converters:BooleanToVisibilityConverter x:Key="BoolToVis" />
+            <converters:BooleanToVisibilityConverter x:Key="BoolToVisInverse" Invert="True" />
+            <converters:NullOrEmptyToVisibilityConverter x:Key="NullToVis" />
+            <converters:BytesToHumanStringConverter x:Key="BytesToHuman" />
+            <converters:SpeedToStringConverter x:Key="SpeedToStr" />
+            <converters:DurationToStringConverter x:Key="DurationToStr" />
+            <converters:EtaToStringConverter x:Key="EtaToStr" />
+            <converters:EnumEqualityConverter x:Key="EnumEq" />
+            <converters:StatusToBrushConverter x:Key="StatusToBrush" />
+            <converters:HexToBrushConverter x:Key="HexToBrush" />
+            <converters:InverseBooleanConverter x:Key="BoolInvert" />
+
+            <!-- ViewModel -> View Mappings -->
+            <DataTemplate DataType="{x:Type viewModels:DashboardViewModel}">
+                <views:DashboardView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:NewDownloadViewModel}">
+                <views:NewDownloadView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:DownloadQueueViewModel}">
+                <views:DownloadQueueView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:DownloadHistoryViewModel}">
+                <views:DownloadHistoryView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:LibraryViewModel}">
+                <views:LibraryView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:SettingsViewModel}">
+                <views:SettingsView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModels:AboutViewModel}">
+                <views:AboutView />
+            </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,0 +1,118 @@
+<UserControl x:Class="YouTubeDownloader.Views.DownloadHistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:YouTubeDownloader.Helpers">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Search & Filter Bar -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="130" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                     Style="{StaticResource ModernTextBoxStyle}"
+                     ToolTip="Search by title, channel, or format..." />
+
+            <ComboBox Grid.Column="1" ItemsSource="{Binding StatusFilterOptions}"
+                      SelectedItem="{Binding SelectedStatusFilter}" Margin="10,0,0,0" />
+
+            <ComboBox Grid.Column="2" ItemsSource="{Binding SortOptions}"
+                      SelectedItem="{Binding SelectedSortOrder}" Margin="10,0,0,0" />
+
+            <Button Grid.Column="3" Content="Clear History"
+                    Command="{Binding ClearAllCommand}"
+                    Style="{StaticResource SecondaryButtonStyle}" Margin="10,0,0,0" />
+        </Grid>
+
+        <!-- Empty State -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}"
+                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconHistory}" Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.5" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                <TextBlock Text="{helpers:Loc Empty_HistoryTitle}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="{helpers:Loc Empty_HistoryDesc}" Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="13" Margin="0,6,0,0" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- History List -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisInverse}}">
+            <ItemsControl ItemsSource="{Binding FilteredEntries}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="95" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border CornerRadius="6" ClipToBounds="True" Width="80" Height="46" Background="{DynamicResource CardElevatedBrush}">
+                                    <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,12,0">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" />
+                                    <TextBlock Text="{Binding ChannelName}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}"
+                                               Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}"
+                                               FontSize="11.5" Margin="0,3,0,0" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5">
+                                    <Run Text="{Binding Format, Mode=OneWay}" />
+                                    <Run Text="·" />
+                                    <Run Text="{Binding Quality, Mode=OneWay}" />
+                                </TextBlock>
+
+                                <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="12.5" Text="{Binding FileSizeBytes, Converter={StaticResource BytesToHuman}}" />
+
+                                <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Status}"
+                                               Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                               FontWeight="SemiBold" FontSize="12.5" />
+                                    <TextBlock Text="{Binding Timestamp, StringFormat={}{0:MMM dd, HH:mm}}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Style="{StaticResource GhostIconButtonStyle}" ToolTip="Open file">
+                                        <Path Data="{StaticResource IconPlay}" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7" Width="14" Height="14" Stretch="Uniform" />
+                                    </Button>
+                                    <Button Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Style="{StaticResource GhostIconButtonStyle}" ToolTip="Open folder">
+                                        <Path Data="{StaticResource IconFolder}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+                                    <Button Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Style="{StaticResource GhostIconButtonStyle}" ToolTip="Retry download">
+                                        <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource AccentSecondaryBrush}" StrokeThickness="1.7" Width="14" Height="14" Stretch="Uniform" />
+                                    </Button>
+                                    <Button Command="{Binding DataContext.DeleteEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Style="{StaticResource GhostIconButtonStyle}" ToolTip="Remove from history">
+                                        <Path Data="{StaticResource IconTrash}" Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7" Width="14" Height="14" Stretch="Uniform" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

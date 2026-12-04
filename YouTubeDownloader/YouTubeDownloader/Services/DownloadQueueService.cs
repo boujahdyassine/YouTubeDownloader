@@ -1,0 +1,464 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Windows;
+using Microsoft.Extensions.Logging;
+using YouTubeDownloader.Models;
+
+namespace YouTubeDownloader.Services;
+
+public sealed class DownloadQueueService : IDownloadQueueService
+{
+    private readonly IDownloadEngine _downloadEngine;
+    private readonly IStorageRepository _storage;
+    private readonly ISettingsService _settingsService;
+    private readonly INotificationService _notificationService;
+    private readonly ILogger<DownloadQueueService> _logger;
+
+    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _activeTokens = new();
+    private readonly ConcurrentDictionary<Guid, bool> _pauseFlags = new();
+    private readonly SemaphoreSlim _schedulerLock = new(1, 1);
+    private int _maxConcurrent;
+    private int _activeWorkers;
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public ObservableCollection<DownloadTaskItem> Tasks { get; } = [];
+
+    public int ActiveCount => Tasks.Count(t =>
+        t.Status is DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Tagging);
+
+    public double TotalBytesPerSecond => Tasks
+        .Where(t => t.Status == DownloadStatus.Downloading)
+        .Sum(t => t.BytesPerSecond);
+
+    public event EventHandler? QueueActivityChanged;
+
+    public DownloadQueueService(
+        IDownloadEngine downloadEngine,
+        IStorageRepository storage,
+        ISettingsService settingsService,
+        INotificationService notificationService,
+        ILogger<DownloadQueueService> logger)
+    {
+        _downloadEngine = downloadEngine;
+        _storage = storage;
+        _settingsService = settingsService;
+        _notificationService = notificationService;
+        _logger = logger;
+        _maxConcurrent = Math.Clamp(settingsService.Current.MaxSimultaneousDownloads, 1, 8);
+    }
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        await _storage.InitializeAsync(cancellationToken);
+        var persisted = await _storage.LoadPersistedQueueAsync(cancellationToken);
+
+        RunOnUiThread(() =>
+        {
+            Tasks.Clear();
+            foreach (var item in persisted)
+            {
+                Tasks.Add(item);
+            }
+        });
+
+        _maxConcurrent = Math.Clamp(_settingsService.Current.MaxSimultaneousDownloads, 1, 8);
+        ScheduleWorkers();
+    }
+
+    public async Task EnqueueAsync(DownloadTaskItem task, CancellationToken cancellationToken = default)
+    {
+        await EnqueueRangeAsync([task], cancellationToken);
+    }
+
+    public async Task EnqueueRangeAsync(IEnumerable<DownloadTaskItem> tasks, CancellationToken cancellationToken = default)
+    {
+        var added = new List<DownloadTaskItem>();
+        foreach (var item in tasks)
+        {
+            // Avoid duplicate active/queued download tasks for same video, mode, and quality
+            var isDuplicate = Tasks.Any(existing =>
+                existing.VideoId.Equals(item.VideoId, StringComparison.OrdinalIgnoreCase) &&
+                existing.Options.Mode == item.Options.Mode &&
+                existing.Options.FormatDisplay == item.Options.FormatDisplay &&
+                existing.Options.QualityDisplay == item.Options.QualityDisplay &&
+                existing.Status is DownloadStatus.Queued or DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Paused);
+
+            if (isDuplicate && item.Options.AvoidDuplicates)
+            {
+                _logger.LogInformation("Skipped duplicate queued task for video {VideoId}", item.VideoId);
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.Options.OutputDirectory))
+            {
+                item.Options.OutputDirectory = _settingsService.Current.DefaultDownloadDirectory;
+            }
+
+            await _storage.SaveQueueItemAsync(item, cancellationToken);
+            added.Add(item);
+        }
+
+        if (added.Count > 0)
+        {
+            RunOnUiThread(() =>
+            {
+                foreach (var item in added)
+                {
+                    Tasks.Add(item);
+                }
+            });
+
+            RaiseActivityChanged();
+            ScheduleWorkers();
+        }
+    }
+
+    public void Pause(Guid taskId)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null || !task.CanPause)
+        {
+            return;
+        }
+
+        _pauseFlags[taskId] = true;
+        if (_activeTokens.TryGetValue(taskId, out var cts))
+        {
+            cts.Cancel();
+        }
+
+        RunOnUiThread(() =>
+        {
+            task.Status = DownloadStatus.Paused;
+            task.BytesPerSecond = 0;
+            task.EstimatedRemaining = null;
+            task.StatusDetail = "Paused";
+        });
+
+        _ = PersistSafeAsync(task);
+        RaiseActivityChanged();
+    }
+
+    public void Resume(Guid taskId)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null || !task.CanResume)
+        {
+            return;
+        }
+
+        _pauseFlags.TryRemove(taskId, out _);
+        RunOnUiThread(() =>
+        {
+            task.Status = DownloadStatus.Queued;
+            task.StatusDetail = "Queued to resume";
+            task.ErrorMessage = null;
+        });
+
+        _ = PersistSafeAsync(task);
+        RaiseActivityChanged();
+        ScheduleWorkers();
+    }
+
+    public void Cancel(Guid taskId)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null || !task.CanCancel)
+        {
+            return;
+        }
+
+        _pauseFlags.TryRemove(taskId, out _);
+        if (_activeTokens.TryGetValue(taskId, out var cts))
+        {
+            cts.Cancel();
+        }
+
+        RunOnUiThread(() =>
+        {
+            task.Status = DownloadStatus.Cancelled;
+            task.BytesPerSecond = 0;
+            task.EstimatedRemaining = null;
+            task.StatusDetail = "Cancelled";
+            task.CompletedAt = DateTimeOffset.UtcNow;
+        });
+
+        _ = RecordHistorySafeAsync(task);
+        _ = PersistSafeAsync(task);
+        RaiseActivityChanged();
+    }
+
+    public async Task RetryAsync(Guid taskId)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null)
+        {
+            return;
+        }
+
+        _pauseFlags.TryRemove(taskId, out _);
+        RunOnUiThread(() =>
+        {
+            task.Status = DownloadStatus.Queued;
+            task.ErrorMessage = null;
+            task.ErrorCategory = null;
+            task.ProgressPercentage = 0;
+            task.DownloadedBytes = 0;
+            task.BytesPerSecond = 0;
+            task.EstimatedRemaining = null;
+            task.StatusDetail = "Queued for retry";
+        });
+
+        await _storage.SaveQueueItemAsync(task);
+        RaiseActivityChanged();
+        ScheduleWorkers();
+    }
+
+    public async Task RemoveAsync(Guid taskId)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null)
+        {
+            return;
+        }
+
+        if (_activeTokens.TryGetValue(taskId, out var cts))
+        {
+            cts.Cancel();
+        }
+
+        RunOnUiThread(() => Tasks.Remove(task));
+        await _storage.DeleteQueueItemAsync(taskId);
+        RaiseActivityChanged();
+    }
+
+    public async Task ClearCompletedAsync()
+    {
+        var toRemove = Tasks.Where(t => t.Status is DownloadStatus.Completed or DownloadStatus.Cancelled).ToList();
+        foreach (var item in toRemove)
+        {
+            RunOnUiThread(() => Tasks.Remove(item));
+            await _storage.DeleteQueueItemAsync(item.Id);
+        }
+
+        RaiseActivityChanged();
+    }
+
+    public void ApplyConcurrencyLimit(int maxSimultaneousDownloads)
+    {
+        _maxConcurrent = Math.Clamp(maxSimultaneousDownloads, 1, 8);
+        ScheduleWorkers();
+    }
+
+    private void ScheduleWorkers()
+    {
+        _ = Task.Run(async () =>
+        {
+            await _schedulerLock.WaitAsync();
+            try
+            {
+                while (Volatile.Read(ref _activeWorkers) < _maxConcurrent)
+                {
+                    var next = Tasks.FirstOrDefault(t => t.Status == DownloadStatus.Queued);
+                    if (next is null)
+                    {
+                        break;
+                    }
+
+                    RunOnUiThread(() =>
+                    {
+                        next.Status = DownloadStatus.FetchingStreams;
+                        next.StatusDetail = "Starting...";
+                    });
+
+                    Interlocked.Increment(ref _activeWorkers);
+                    _ = ProcessTaskAsync(next);
+                }
+            }
+            finally
+            {
+                _schedulerLock.Release();
+            }
+        });
+    }
+
+    private async Task ProcessTaskAsync(DownloadTaskItem task)
+    {
+        using var cts = new CancellationTokenSource();
+        _activeTokens[task.Id] = cts;
+
+        try
+        {
+            var progress = new Progress<DownloadProgressUpdate>(update =>
+            {
+                if (_pauseFlags.ContainsKey(task.Id) || cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                RunOnUiThread(() =>
+                {
+                    task.Status = update.Status;
+                    task.ProgressPercentage = update.Percentage;
+                    task.DownloadedBytes = update.DownloadedBytes;
+                    task.TotalBytes = update.TotalBytes;
+                    task.BytesPerSecond = update.BytesPerSecond;
+                    task.EstimatedRemaining = update.EstimatedRemaining;
+                    task.StatusDetail = update.Detail;
+                });
+
+                RaiseActivityChanged();
+            });
+
+            await _downloadEngine.ExecuteDownloadAsync(task, progress, cts.Token);
+
+            RunOnUiThread(() =>
+            {
+                task.Status = DownloadStatus.Completed;
+                task.ProgressPercentage = 100;
+                task.BytesPerSecond = 0;
+                task.EstimatedRemaining = TimeSpan.Zero;
+                task.StatusDetail = "Completed";
+                task.CompletedAt = DateTimeOffset.UtcNow;
+            });
+
+            await _storage.SaveQueueItemAsync(task);
+            await RecordHistorySafeAsync(task);
+
+            if (_settingsService.Current.EnableNotifications)
+            {
+                _notificationService.NotifyDownloadCompleted(task.Title, task.OutputFilePath);
+            }
+        }
+        catch (AppDownloadException ex) when (ex.Category == ErrorCategory.Cancelled)
+        {
+            var isPaused = _pauseFlags.ContainsKey(task.Id);
+            RunOnUiThread(() =>
+            {
+                task.Status = isPaused ? DownloadStatus.Paused : DownloadStatus.Cancelled;
+                task.BytesPerSecond = 0;
+                task.EstimatedRemaining = null;
+                task.StatusDetail = isPaused ? "Paused" : "Cancelled";
+            });
+
+            await _storage.SaveQueueItemAsync(task);
+            if (!isPaused)
+            {
+                await RecordHistorySafeAsync(task);
+            }
+        }
+        catch (Exception ex)
+        {
+            var category = ex is AppDownloadException ade ? ade.Category : ErrorCategory.Unknown;
+            var autoRetryCap = Math.Min(_settingsService.Current.AutomaticRetryCount, _settingsService.Current.MaxRetryAttempts);
+            var canAutoRetry = category == ErrorCategory.NetworkFailure && task.RetryCount < autoRetryCap;
+
+            if (canAutoRetry)
+            {
+                _logger.LogWarning(ex, "Transient failure for task {TaskId}; auto-retrying ({Retry}/{Max}).",
+                    task.Id, task.RetryCount + 1, autoRetryCap);
+
+                RunOnUiThread(() =>
+                {
+                    task.RetryCount++;
+                    task.Status = DownloadStatus.Queued;
+                    task.BytesPerSecond = 0;
+                    task.StatusDetail = $"Retrying ({task.RetryCount}/{autoRetryCap})...";
+                });
+
+                await _storage.SaveQueueItemAsync(task);
+            }
+            else
+            {
+                _logger.LogError(ex, "Download task {TaskId} failed with {Category}.", task.Id, category);
+
+                RunOnUiThread(() =>
+                {
+                    task.Status = DownloadStatus.Failed;
+                    task.BytesPerSecond = 0;
+                    task.EstimatedRemaining = null;
+                    task.ErrorCategory = category;
+                    task.ErrorMessage = ex.Message;
+                    task.StatusDetail = "Failed";
+                    task.CompletedAt = DateTimeOffset.UtcNow;
+                });
+
+                await _storage.SaveQueueItemAsync(task);
+                await RecordHistorySafeAsync(task);
+
+                if (_settingsService.Current.EnableNotifications)
+                {
+                    _notificationService.NotifyDownloadFailed(task.Title, ex.Message);
+                }
+            }
+        }
+        finally
+        {
+            _activeTokens.TryRemove(task.Id, out _);
+            Interlocked.Decrement(ref _activeWorkers);
+            RaiseActivityChanged();
+            ScheduleWorkers();
+        }
+    }
+
+    private async Task RecordHistorySafeAsync(DownloadTaskItem task)
+    {
+        try
+        {
+            var entry = new DownloadHistoryEntry
+            {
+                Id = task.Id,
+                VideoId = task.VideoId,
+                SourceUrl = task.SourceUrl,
+                Title = task.Title,
+                ChannelName = task.ChannelName,
+                ThumbnailUrl = task.ThumbnailUrl,
+                Format = task.FormatLabel,
+                Quality = task.QualityLabel,
+                FileSizeBytes = task.TotalBytes > 0 ? task.TotalBytes : task.DownloadedBytes,
+                Duration = task.Duration,
+                Status = task.Status,
+                OutputFilePath = task.OutputFilePath,
+                PlaylistTitle = task.Options.PlaylistTitle,
+                ErrorMessage = task.ErrorMessage,
+                SerializedOptionsJson = JsonSerializer.Serialize(task.Options, JsonOptions),
+                Timestamp = DateTimeOffset.UtcNow
+            };
+
+            await _storage.AddHistoryEntryAsync(entry);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist history entry for task {TaskId}", task.Id);
+        }
+    }
+
+    private async Task PersistSafeAsync(DownloadTaskItem task)
+    {
+        try
+        {
+            await _storage.SaveQueueItemAsync(task);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist queue state for task {TaskId}", task.Id);
+        }
+    }
+
+    private void RaiseActivityChanged() => QueueActivityChanged?.Invoke(this, EventArgs.Empty);
+
+    private static void RunOnUiThread(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            dispatcher.Invoke(action);
+        }
+    }
+}

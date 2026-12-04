@@ -1,0 +1,144 @@
+<UserControl x:Class="YouTubeDownloader.Views.DownloadQueueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:YouTubeDownloader.Helpers">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,16">
+            <TextBlock Text="{helpers:Loc Queue_Subtitle}" Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="13.5" VerticalAlignment="Center" />
+            <Button HorizontalAlignment="Right"
+                    Content="Clear Completed"
+                    Command="{Binding ClearCompletedCommand}"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+        </Grid>
+
+        <!-- Empty State -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}"
+                Visibility="{Binding IsQueueEmpty, Converter={StaticResource BoolToVis}}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path Data="{StaticResource IconQueue}" Stroke="{DynamicResource TextSecondaryBrush}"
+                      StrokeThickness="1.5" Width="36" Height="36" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                <TextBlock Text="{helpers:Loc Empty_QueueTitle}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="{helpers:Loc Empty_QueueDesc}" Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="13" Margin="0,6,0,0" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- Queue Items -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsQueueEmpty, Converter={StaticResource BoolToVisInverse}}">
+            <ItemsControl ItemsSource="{Binding Tasks}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="108" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border CornerRadius="7" ClipToBounds="True" Width="96" Height="54" Background="{DynamicResource CardElevatedBrush}">
+                                    <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" Margin="14,0,18,0" VerticalAlignment="Center">
+                                    <Grid>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" />
+                                        <TextBlock HorizontalAlignment="Right"
+                                                   Text="{Binding Status}"
+                                                   Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                                   FontWeight="SemiBold" FontSize="12.5" />
+                                    </Grid>
+
+                                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,8">
+                                        <Run Text="{Binding ChannelName, Mode=OneWay}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding FormatLabel, Mode=OneWay}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding QualityLabel, Mode=OneWay}" />
+                                    </TextBlock>
+
+                                    <ProgressBar Value="{Binding ProgressPercentage}" Maximum="100" Margin="0,0,0,7" />
+
+                                    <Grid>
+                                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5">
+                                            <Run Text="{Binding ProgressPercentage, StringFormat={}{0:0.0}%}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding DownloadedBytes, Converter={StaticResource BytesToHuman}}" />
+                                            <Run Text=" / " />
+                                            <Run Text="{Binding TotalBytes, Converter={StaticResource BytesToHuman}}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding BytesPerSecond, Converter={StaticResource SpeedToStr}}" />
+                                            <Run Text=" · ETA: " />
+                                            <Run Text="{Binding EstimatedRemaining, Converter={StaticResource EtaToStr}}" />
+                                        </TextBlock>
+
+                                        <TextBlock HorizontalAlignment="Right"
+                                                   Text="{Binding StatusDetail}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   FontSize="11.5" />
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding ErrorMessage}"
+                                               Foreground="{DynamicResource DangerBrush}"
+                                               Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVis}}"
+                                               FontSize="12" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <!-- Row Action Buttons -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Command="{Binding DataContext.PauseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Visibility="{Binding CanPause, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Pause">
+                                        <Path Data="{StaticResource IconPause}" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+
+                                    <Button Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Visibility="{Binding CanResume, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Resume">
+                                        <Path Data="{StaticResource IconPlay}" Stroke="{DynamicResource AccentSecondaryBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+
+                                    <Button Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Visibility="{Binding CanRetry, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Retry">
+                                        <Path Data="{StaticResource IconRefresh}" Stroke="{DynamicResource AccentSecondaryBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+
+                                    <Button Command="{Binding DataContext.OpenOutputFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Visibility="{Binding CanOpenFolder, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Open output folder">
+                                        <Path Data="{StaticResource IconFolder}" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+
+                                    <Button Command="{Binding DataContext.CancelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Visibility="{Binding CanCancel, Converter={StaticResource BoolToVis}}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Cancel">
+                                        <Path Data="{StaticResource IconClose}" Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7" Width="14" Height="14" Stretch="Uniform" />
+                                    </Button>
+
+                                    <Button Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource GhostIconButtonStyle}" ToolTip="Remove from queue">
+                                        <Path Data="{StaticResource IconTrash}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

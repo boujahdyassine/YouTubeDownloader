@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Nav_Dashboard" xml:space="preserve"><value>Tableau de bord</value></data>
+  <data name="Nav_NewDownload" xml:space="preserve"><value>Nouveau téléchargement</value></data>
+  <data name="Nav_Queue" xml:space="preserve"><value>File d'attente</value></data>
+  <data name="Nav_History" xml:space="preserve"><value>Historique</value></data>
+  <data name="Nav_Library" xml:space="preserve"><value>Bibliothèque</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Paramètres</value></data>
+  <data name="Nav_About" xml:space="preserve"><value>À propos</value></data>
+  <data name="Dashboard_Subtitle" xml:space="preserve"><value>Aperçu de vos téléchargements, de la file d'attente et du stockage</value></data>
+  <data name="Dashboard_RecentDownloads" xml:space="preserve"><value>Téléchargements récents</value></data>
+  <data name="Metric_TotalVideos" xml:space="preserve"><value>Vidéos téléchargées</value></data>
+  <data name="Metric_TotalPlaylists" xml:space="preserve"><value>Listes de lecture</value></data>
+  <data name="Metric_StorageUsed" xml:space="preserve"><value>Espace utilisé</value></data>
+  <data name="Metric_ActiveDownloads" xml:space="preserve"><value>Téléchargements actifs</value></data>
+  <data name="Metric_Completed" xml:space="preserve"><value>Terminés</value></data>
+  <data name="Action_NewDownload" xml:space="preserve"><value>Nouveau téléchargement</value></data>
+  <data name="Action_Analyze" xml:space="preserve"><value>Analyser</value></data>
+  <data name="Action_Cancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Action_AddToQueue" xml:space="preserve"><value>Ajouter à la file</value></data>
+  <data name="Action_SaveSettings" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="NewDownload_Prompt" xml:space="preserve"><value>Entrez une URL de vidéo, playlist ou chaîne YouTube</value></data>
+  <data name="NewDownload_Options" xml:space="preserve"><value>Options de téléchargement</value></data>
+  <data name="Queue_Subtitle" xml:space="preserve"><value>Gérez les téléchargements actifs, en pause et terminés</value></data>
+  <data name="Empty_RecentDownloadsTitle" xml:space="preserve"><value>Aucun téléchargement</value></data>
+  <data name="Empty_RecentDownloadsDesc" xml:space="preserve"><value>Lancez un téléchargement pour suivre vos fichiers et votre espace disque ici.</value></data>
+  <data name="Empty_QueueTitle" xml:space="preserve"><value>La file d'attente est vide</value></data>
+  <data name="Empty_QueueDesc" xml:space="preserve"><value>Analysez une vidéo, une playlist ou une chaîne pour ajouter des tâches.</value></data>
+  <data name="Empty_HistoryTitle" xml:space="preserve"><value>Aucun historique</value></data>
+  <data name="Empty_HistoryDesc" xml:space="preserve"><value>Les téléchargements terminés, échoués ou annulés apparaîtront ici.</value></data>
+  <data name="Empty_LibraryTitle" xml:space="preserve"><value>Votre bibliothèque locale est vide</value></data>
+  <data name="Empty_LibraryDesc" xml:space="preserve"><value>Les fichiers multimédias enregistrés seront organisés ici.</value></data>
+  <data name="Settings_General" xml:space="preserve"><value>Général</value></data>
+  <data name="Settings_Downloads" xml:space="preserve"><value>Téléchargements</value></data>
+  <data name="Settings_Appearance" xml:space="preserve"><value>Apparence</value></data>
+  <data name="Settings_Advanced" xml:space="preserve"><value>Avancé</value></data>
+</root>
