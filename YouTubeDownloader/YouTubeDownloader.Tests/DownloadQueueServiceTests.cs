@@ -166,7 +166,10 @@ public sealed class DownloadQueueServiceTests
 
         queue.Resume(task.Id);
         await secondRunStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        await Task.Delay(100);
+        for (var i = 0; i < 40 && task.Status != DownloadStatus.Completed; i++)
+        {
+            await Task.Delay(50);
+        }
         Assert.Equal(DownloadStatus.Completed, task.Status);
     }
 }

@@ -172,7 +172,7 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
     {
         var playlist = await _youtube.Playlists.GetAsync(playlistId, cancellationToken);
         var videos = await _youtube.Playlists.GetVideosAsync(playlistId, cancellationToken)
-            .CollectAsync(cancellationToken);
+            .CollectAsync();
 
         if (videos.Count == 0)
         {
@@ -223,7 +223,7 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
         };
 
         var uploads = await _youtube.Channels.GetUploadsAsync(channel.Id, cancellationToken)
-            .CollectAsync(cancellationToken);
+            .CollectAsync();
 
         if (uploads.Count == 0)
         {
