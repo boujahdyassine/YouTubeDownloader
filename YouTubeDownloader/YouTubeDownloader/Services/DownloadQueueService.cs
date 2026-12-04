@@ -15,8 +15,15 @@ public sealed class DownloadQueueService : IDownloadQueueService
     private readonly INotificationService _notificationService;
     private readonly ILogger<DownloadQueueService> _logger;
 
-    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _activeTokens = new();
-    private readonly ConcurrentDictionary<Guid, bool> _pauseFlags = new();
+    private sealed class ActiveTaskRun
+    {
+        public CancellationTokenSource Cts { get; } = new();
+        public volatile bool IsPaused;
+        public volatile bool IsCancelled;
+    }
+
+    private readonly ConcurrentDictionary<Guid, ActiveTaskRun> _activeRuns = new();
+    private readonly object _tasksLock = new();
     private readonly SemaphoreSlim _schedulerLock = new(1, 1);
     private int _maxConcurrent;
     private int _activeWorkers;
@@ -25,12 +32,30 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public ObservableCollection<DownloadTaskItem> Tasks { get; } = [];
 
-    public int ActiveCount => Tasks.Count(t =>
-        t.Status is DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Tagging);
+    public int ActiveCount
+    {
+        get
+        {
+            lock (_tasksLock)
+            {
+                return Tasks.Count(t =>
+                    t.Status is DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Tagging);
+            }
+        }
+    }
 
-    public double TotalBytesPerSecond => Tasks
-        .Where(t => t.Status == DownloadStatus.Downloading)
-        .Sum(t => t.BytesPerSecond);
+    public double TotalBytesPerSecond
+    {
+        get
+        {
+            lock (_tasksLock)
+            {
+                return Tasks
+                    .Where(t => t.Status == DownloadStatus.Downloading)
+                    .Sum(t => t.BytesPerSecond);
+            }
+        }
+    }
 
     public event EventHandler? QueueActivityChanged;
 
@@ -56,10 +81,13 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
         RunOnUiThread(() =>
         {
-            Tasks.Clear();
-            foreach (var item in persisted)
+            lock (_tasksLock)
             {
-                Tasks.Add(item);
+                Tasks.Clear();
+                foreach (var item in persisted)
+                {
+                    Tasks.Add(item);
+                }
             }
         });
 
@@ -77,13 +105,17 @@ public sealed class DownloadQueueService : IDownloadQueueService
         var added = new List<DownloadTaskItem>();
         foreach (var item in tasks)
         {
-            // Avoid duplicate active/queued download tasks for same video, mode, and quality
-            var isDuplicate = Tasks.Any(existing =>
-                existing.VideoId.Equals(item.VideoId, StringComparison.OrdinalIgnoreCase) &&
-                existing.Options.Mode == item.Options.Mode &&
-                existing.Options.FormatDisplay == item.Options.FormatDisplay &&
-                existing.Options.QualityDisplay == item.Options.QualityDisplay &&
-                existing.Status is DownloadStatus.Queued or DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Paused);
+            bool isDuplicate;
+            lock (_tasksLock)
+            {
+                // Avoid duplicate active/queued download tasks for same video, mode, and quality
+                isDuplicate = Tasks.Any(existing =>
+                    existing.VideoId.Equals(item.VideoId, StringComparison.OrdinalIgnoreCase) &&
+                    existing.Options.Mode == item.Options.Mode &&
+                    existing.Options.FormatDisplay == item.Options.FormatDisplay &&
+                    existing.Options.QualityDisplay == item.Options.QualityDisplay &&
+                    existing.Status is DownloadStatus.Queued or DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Paused);
+            }
 
             if (isDuplicate && item.Options.AvoidDuplicates)
             {
@@ -104,9 +136,12 @@ public sealed class DownloadQueueService : IDownloadQueueService
         {
             RunOnUiThread(() =>
             {
-                foreach (var item in added)
+                lock (_tasksLock)
                 {
-                    Tasks.Add(item);
+                    foreach (var item in added)
+                    {
+                        Tasks.Add(item);
+                    }
                 }
             });
 
@@ -117,16 +152,16 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public void Pause(Guid taskId)
     {
-        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = FindTask(taskId);
         if (task is null || !task.CanPause)
         {
             return;
         }
 
-        _pauseFlags[taskId] = true;
-        if (_activeTokens.TryGetValue(taskId, out var cts))
+        if (_activeRuns.TryGetValue(taskId, out var run))
         {
-            cts.Cancel();
+            run.IsPaused = true;
+            run.Cts.Cancel();
         }
 
         RunOnUiThread(() =>
@@ -143,13 +178,12 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public void Resume(Guid taskId)
     {
-        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = FindTask(taskId);
         if (task is null || !task.CanResume)
         {
             return;
         }
 
-        _pauseFlags.TryRemove(taskId, out _);
         RunOnUiThread(() =>
         {
             task.Status = DownloadStatus.Queued;
@@ -164,16 +198,16 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public void Cancel(Guid taskId)
     {
-        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = FindTask(taskId);
         if (task is null || !task.CanCancel)
         {
             return;
         }
 
-        _pauseFlags.TryRemove(taskId, out _);
-        if (_activeTokens.TryGetValue(taskId, out var cts))
+        if (_activeRuns.TryGetValue(taskId, out var run))
         {
-            cts.Cancel();
+            run.IsCancelled = true;
+            run.Cts.Cancel();
         }
 
         RunOnUiThread(() =>
@@ -192,13 +226,12 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public async Task RetryAsync(Guid taskId)
     {
-        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = FindTask(taskId);
         if (task is null)
         {
             return;
         }
 
-        _pauseFlags.TryRemove(taskId, out _);
         RunOnUiThread(() =>
         {
             task.Status = DownloadStatus.Queued;
@@ -218,28 +251,46 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     public async Task RemoveAsync(Guid taskId)
     {
-        var task = Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = FindTask(taskId);
         if (task is null)
         {
             return;
         }
 
-        if (_activeTokens.TryGetValue(taskId, out var cts))
+        if (_activeRuns.TryGetValue(taskId, out var run))
         {
-            cts.Cancel();
+            run.IsCancelled = true;
+            run.Cts.Cancel();
         }
 
-        RunOnUiThread(() => Tasks.Remove(task));
+        RunOnUiThread(() =>
+        {
+            lock (_tasksLock)
+            {
+                Tasks.Remove(task);
+            }
+        });
         await _storage.DeleteQueueItemAsync(taskId);
         RaiseActivityChanged();
     }
 
     public async Task ClearCompletedAsync()
     {
-        var toRemove = Tasks.Where(t => t.Status is DownloadStatus.Completed or DownloadStatus.Cancelled).ToList();
+        List<DownloadTaskItem> toRemove;
+        lock (_tasksLock)
+        {
+            toRemove = Tasks.Where(t => t.Status is DownloadStatus.Completed or DownloadStatus.Cancelled).ToList();
+        }
+
         foreach (var item in toRemove)
         {
-            RunOnUiThread(() => Tasks.Remove(item));
+            RunOnUiThread(() =>
+            {
+                lock (_tasksLock)
+                {
+                    Tasks.Remove(item);
+                }
+            });
             await _storage.DeleteQueueItemAsync(item.Id);
         }
 
@@ -252,6 +303,14 @@ public sealed class DownloadQueueService : IDownloadQueueService
         ScheduleWorkers();
     }
 
+    private DownloadTaskItem? FindTask(Guid taskId)
+    {
+        lock (_tasksLock)
+        {
+            return Tasks.FirstOrDefault(t => t.Id == taskId);
+        }
+    }
+
     private void ScheduleWorkers()
     {
         _ = Task.Run(async () =>
@@ -261,7 +320,12 @@ public sealed class DownloadQueueService : IDownloadQueueService
             {
                 while (Volatile.Read(ref _activeWorkers) < _maxConcurrent)
                 {
-                    var next = Tasks.FirstOrDefault(t => t.Status == DownloadStatus.Queued);
+                    DownloadTaskItem? next;
+                    lock (_tasksLock)
+                    {
+                        next = Tasks.FirstOrDefault(t => t.Status == DownloadStatus.Queued);
+                    }
+
                     if (next is null)
                     {
                         break;
@@ -286,14 +350,14 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     private async Task ProcessTaskAsync(DownloadTaskItem task)
     {
-        using var cts = new CancellationTokenSource();
-        _activeTokens[task.Id] = cts;
+        var run = new ActiveTaskRun();
+        _activeRuns[task.Id] = run;
 
         try
         {
             var progress = new Progress<DownloadProgressUpdate>(update =>
             {
-                if (_pauseFlags.ContainsKey(task.Id) || cts.IsCancellationRequested)
+                if (run.IsPaused || run.IsCancelled || run.Cts.IsCancellationRequested)
                 {
                     return;
                 }
@@ -312,7 +376,12 @@ public sealed class DownloadQueueService : IDownloadQueueService
                 RaiseActivityChanged();
             });
 
-            await _downloadEngine.ExecuteDownloadAsync(task, progress, cts.Token);
+            await _downloadEngine.ExecuteDownloadAsync(task, progress, run.Cts.Token);
+
+            if (run.IsPaused || run.IsCancelled || run.Cts.IsCancellationRequested)
+            {
+                return;
+            }
 
             RunOnUiThread(() =>
             {
@@ -332,11 +401,17 @@ public sealed class DownloadQueueService : IDownloadQueueService
                 _notificationService.NotifyDownloadCompleted(task.Title, task.OutputFilePath);
             }
         }
-        catch (AppDownloadException ex) when (ex.Category == ErrorCategory.Cancelled)
+        catch (Exception ex) when (ex is OperationCanceledException || ex is AppDownloadException { Category: ErrorCategory.Cancelled })
         {
-            var isPaused = _pauseFlags.ContainsKey(task.Id);
+            var isPaused = run.IsPaused;
             RunOnUiThread(() =>
             {
+                // Do not overwrite if the task has already been resumed and re-queued by the user
+                if (isPaused && task.Status == DownloadStatus.Queued)
+                {
+                    return;
+                }
+
                 task.Status = isPaused ? DownloadStatus.Paused : DownloadStatus.Cancelled;
                 task.BytesPerSecond = 0;
                 task.EstimatedRemaining = null;
@@ -396,7 +471,8 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
         finally
         {
-            _activeTokens.TryRemove(task.Id, out _);
+            _activeRuns.TryRemove(new KeyValuePair<Guid, ActiveTaskRun>(task.Id, run));
+            run.Cts.Dispose();
             Interlocked.Decrement(ref _activeWorkers);
             RaiseActivityChanged();
             ScheduleWorkers();

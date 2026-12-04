@@ -68,15 +68,15 @@
 
                                     <Grid>
                                         <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5">
-                                            <Run Text="{Binding ProgressPercentage, StringFormat={}{0:0.0}%}" />
+                                            <Run Text="{Binding ProgressPercentage, StringFormat={}{0:0.0}%, Mode=OneWay}" />
                                             <Run Text=" · " />
-                                            <Run Text="{Binding DownloadedBytes, Converter={StaticResource BytesToHuman}}" />
+                                            <Run Text="{Binding DownloadedBytes, Converter={StaticResource BytesToHuman}, Mode=OneWay}" />
                                             <Run Text=" / " />
-                                            <Run Text="{Binding TotalBytes, Converter={StaticResource BytesToHuman}}" />
+                                            <Run Text="{Binding TotalBytes, Converter={StaticResource BytesToHuman}, Mode=OneWay}" />
                                             <Run Text=" · " />
-                                            <Run Text="{Binding BytesPerSecond, Converter={StaticResource SpeedToStr}}" />
+                                            <Run Text="{Binding BytesPerSecond, Converter={StaticResource SpeedToStr}, Mode=OneWay}" />
                                             <Run Text=" · ETA: " />
-                                            <Run Text="{Binding EstimatedRemaining, Converter={StaticResource EtaToStr}}" />
+                                            <Run Text="{Binding EstimatedRemaining, Converter={StaticResource EtaToStr}, Mode=OneWay}" />
                                         </TextBlock>
 
                                         <TextBlock HorizontalAlignment="Right"

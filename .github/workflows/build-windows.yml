@@ -35,18 +35,35 @@ jobs:
 
       - name: Run unit tests
         shell: pwsh
-        run: dotnet test YouTubeDownloader/YouTubeDownloader.sln -c Release --no-restore --verbosity normal
+        run: |
+          $output = dotnet test YouTubeDownloader/YouTubeDownloader.sln -c Release --no-restore --verbosity normal 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $output
+          if ($code -ne 0) {
+            "### Test / Build Failure Output`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            ($output -split "`r?`n" | Select-Object -Last 80) -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit $code
+          }
 
       - name: Publish self-contained win-x64 executable
         shell: pwsh
         run: |
-          dotnet publish YouTubeDownloader/YouTubeDownloader/YouTubeDownloader.csproj `
+          $output = dotnet publish YouTubeDownloader/YouTubeDownloader/YouTubeDownloader.csproj `
             -c Release `
             -r win-x64 `
             --self-contained true `
             -p:PublishSingleFile=false `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -o YouTubeDownloader/artifacts/publish/win-x64
+            -o YouTubeDownloader/artifacts/publish/win-x64 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $output
+          if ($code -ne 0) {
+            "### Publish Failure Output`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            ($output -split "`r?`n" | Select-Object -Last 80) -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit $code
+          }
 
       - name: Bundle Windows x64 FFmpeg (optional)
         shell: pwsh
@@ -77,7 +94,15 @@ jobs:
       - name: Build Windows x64 Installer (.exe)
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" YouTubeDownloader/installer/YouTubeDownloader.iss
+          $output = & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" YouTubeDownloader/installer/YouTubeDownloader.iss 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $output
+          if ($code -ne 0) {
+            "### Inno Setup Failure Output`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            ($output -split "`r?`n" | Select-Object -Last 80) -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit $code
+          }
 
       - name: Upload Portable App (.exe + runtime)
         uses: actions/upload-artifact@v4

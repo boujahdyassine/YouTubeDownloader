@@ -79,7 +79,7 @@
                                     <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,3,0,10">
                                         <Run Text="{Binding Category, Mode=OneWay}" />
                                         <Run Text=" · " />
-                                        <Run Text="{Binding FileSizeBytes, Converter={StaticResource BytesToHuman}}" />
+                                        <Run Text="{Binding FileSizeBytes, Converter={StaticResource BytesToHuman}, Mode=OneWay}" />
                                     </TextBlock>
 
                                     <StackPanel Orientation="Horizontal">
