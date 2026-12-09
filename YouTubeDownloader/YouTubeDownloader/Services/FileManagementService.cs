@@ -9,7 +9,7 @@ namespace YouTubeDownloader.Services;
 public sealed class FileManagementService : IFileManagementService
 {
     private static readonly HashSet<string> VideoExtensions = [".mp4", ".mkv", ".webm"];
-    private static readonly HashSet<string> AudioExtensions = [".mp3", ".m4a", ".wav", ".flac"];
+    private static readonly HashSet<string> AudioExtensions = [".mp3", ".m4a", ".wav", ".flac", ".opus", ".aac", ".ogg"];
 
     private readonly ISettingsService _settingsService;
     private readonly ILogger<FileManagementService> _logger;
@@ -48,7 +48,59 @@ public sealed class FileManagementService : IFileManagementService
         }
     }
 
+    public bool TryEnsureDirectoryWritable(string directoryPath, out string? errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            errorMessage = "Output directory path cannot be empty.";
+            return false;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(directoryPath);
+            var probeFile = Path.Combine(directoryPath, $".youdm_write_probe_{Guid.NewGuid():N}.tmp");
+            using (File.Create(probeFile, 1, FileOptions.DeleteOnClose))
+            {
+            }
+
+            errorMessage = null;
+            return true;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errorMessage = $"No write permission in '{directoryPath}': {ex.Message}";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Cannot write to output directory '{directoryPath}': {ex.Message}";
+            return false;
+        }
+    }
+
+    public bool ShouldSkipExisting(DownloadTaskItem task, string extension, out string existingPath)
+    {
+        var effectiveMode = GetEffectiveDuplicateHandling(task.Options);
+        var (targetDir, baseName) = ResolveTargetDirectoryAndFileName(task);
+        var ext = extension.StartsWith('.') ? extension : $".{extension}";
+        existingPath = Path.Combine(targetDir, $"{baseName}{ext}");
+
+        return effectiveMode == DuplicateHandlingMode.Skip &&
+               File.Exists(existingPath) &&
+               new FileInfo(existingPath).Length > 0;
+    }
+
     public string PrepareOutputPath(DownloadTaskItem task, string extension)
+    {
+        var (targetDir, fileName) = ResolveTargetDirectoryAndFileName(task);
+        Directory.CreateDirectory(targetDir);
+
+        var effectiveMode = GetEffectiveDuplicateHandling(task.Options);
+        return FileNameHelper.ResolveOutputPath(targetDir, fileName, extension, effectiveMode);
+    }
+
+    private (string TargetDir, string FileName) ResolveTargetDirectoryAndFileName(DownloadTaskItem task)
     {
         var baseDir = string.IsNullOrWhiteSpace(task.Options.OutputDirectory)
             ? _settingsService.Current.DefaultDownloadDirectory
@@ -58,8 +110,6 @@ public sealed class FileManagementService : IFileManagementService
             ? Path.Combine(baseDir, FileNameHelper.SanitizeFileName(task.Options.PlaylistTitle, "Playlist"))
             : baseDir;
 
-        Directory.CreateDirectory(targetDir);
-
         var fileName = FileNameHelper.BuildFileName(
             task.Options.FileNameTemplate,
             task.Title,
@@ -68,15 +118,28 @@ public sealed class FileManagementService : IFileManagementService
             task.QualityLabel,
             task.FormatLabel,
             task.Options.PlaylistIndex,
-            task.Options.PreservePlaylistOrder);
+            task.Options.PreservePlaylistOrder,
+            task.Options.PlaylistTitle,
+            task.Description,
+            task.UploadDate);
 
-        return FileNameHelper.ResolveUniquePath(targetDir, fileName, extension, task.Options.AvoidDuplicates);
+        return (targetDir, fileName);
+    }
+
+    private static DuplicateHandlingMode GetEffectiveDuplicateHandling(DownloadOptions options)
+    {
+        if (!options.AvoidDuplicates && options.DuplicateHandling == DuplicateHandlingMode.Rename)
+        {
+            return DuplicateHandlingMode.Overwrite;
+        }
+
+        return options.DuplicateHandling;
     }
 
     public string GetTempWorkingDirectory()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var path = Path.Combine(appData, "StreamVault", "YouTubeDownloader", "Temp");
+        var path = Path.Combine(appData, "YouDM", "YouTubeDownloader", "Temp");
         Directory.CreateDirectory(path);
         return path;
     }

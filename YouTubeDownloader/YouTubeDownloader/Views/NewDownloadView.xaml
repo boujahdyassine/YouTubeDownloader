@@ -8,8 +8,22 @@
             <!-- URL Input Card -->
             <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,18">
                 <StackPanel>
-                    <TextBlock Text="{helpers:Loc NewDownload_Prompt}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
-                    <Grid>
+                    <Grid Margin="0,0,0,12">
+                        <TextBlock Text="{helpers:Loc NewDownload_Prompt}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <RadioButton Content="Single / Playlist"
+                                         IsChecked="{Binding IsBulkMode, Converter={StaticResource BoolInvert}}"
+                                         Style="{StaticResource SidebarNavButtonStyle}"
+                                         Padding="12,6" Margin="0,0,6,0" />
+                            <RadioButton Content="Bulk Multi-URL"
+                                         IsChecked="{Binding IsBulkMode}"
+                                         Style="{StaticResource SidebarNavButtonStyle}"
+                                         Padding="12,6" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Single / Playlist Input -->
+                    <Grid Visibility="{Binding IsBulkMode, Converter={StaticResource BoolToVisInverse}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -44,7 +58,47 @@
                                 Margin="8,0,0,0" />
                     </Grid>
 
-                    <TextBlock Text="Supports individual videos, public playlists, and public channel URLs (@handle, /channel/, /c/)."
+                    <!-- Bulk Multi-URL Input -->
+                    <StackPanel Visibility="{Binding IsBulkMode, Converter={StaticResource BoolToVis}}">
+                        <TextBox x:Name="BulkUrlTextBox"
+                                 Text="{Binding BulkUrlInput, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top"
+                                 AllowDrop="True"
+                                 PreviewDragOver="OnBulkTextDragOver"
+                                 PreviewDrop="OnBulkTextDrop"
+                                 Height="116"
+                                 Padding="12,10"
+                                 FontSize="13.5"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 ToolTip="Paste or drag multiple video, playlist, or channel URLs (one per line)" />
+
+                        <Grid Margin="0,10,0,0">
+                            <TextBlock Text="{Binding BulkProgressText}"
+                                       Foreground="{DynamicResource AccentSecondaryBrush}"
+                                       FontSize="12.5" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="{helpers:Loc Action_Cancel}"
+                                        Command="{Binding CancelAnalyzeCommand}"
+                                        Visibility="{Binding IsAnalyzing, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="0,0,8,0" />
+                                <Button Command="{Binding AnalyzeAndQueueBulkCommand}"
+                                        IsEnabled="{Binding IsAnalyzing, Converter={StaticResource BoolInvert}}"
+                                        Style="{StaticResource PrimaryButtonStyle}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <controls:LoadingSpinner Visibility="{Binding IsAnalyzing, Converter={StaticResource BoolToVis}}"
+                                                                 Margin="0,0,8,0" Width="15" Height="15" />
+                                        <TextBlock Text="Analyze &amp; Queue All" Foreground="#FFFFFF" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
+                    <TextBlock Text="Supports single videos, playlists, channel URLs (@handle, /channel/, /c/), or multi-link bulk batches using the Download Options below."
                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,8,0,0" />
 
                     <Border Background="#22EF4444" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1"
@@ -56,28 +110,40 @@
                 </StackPanel>
             </Border>
 
-            <!-- Empty Guidance State before first analysis -->
-            <Border Style="{StaticResource CardBorderStyle}"
-                    Visibility="{Binding HasAnyResult, Converter={StaticResource BoolToVisInverse}}"
-                    Padding="36">
+            <!-- Empty Guidance State (Single mode before analysis) -->
+            <Border Padding="32" Margin="0,0,0,18">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsBulkMode}" Value="False" />
+                                    <Condition Binding="{Binding HasAnyResult}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <StackPanel HorizontalAlignment="Center">
                     <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextSecondaryBrush}"
                           StrokeThickness="1.5" Width="34" Height="34" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12" />
                     <TextBlock Text="Paste a URL and click Analyze" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock Text="Available video resolutions, audio bitrates, subtitles, and playlist entries will appear here."
+                    <TextBlock Text="Available video resolutions, audio languages, subtitles, playlist range/duration filters, and metadata options will appear here."
                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,6,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
 
-            <!-- Analyzed Result + Options Split -->
-            <Grid Visibility="{Binding HasAnyResult, Converter={StaticResource BoolToVis}}">
+            <!-- Analyzed Result & Options Split (Always visible in Bulk mode for configuring batch options, or after single/playlist analysis) -->
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.2*" />
                     <ColumnDefinition Width="16" />
                     <ColumnDefinition Width="1*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Column: Video OR Playlist Preview -->
+                <!-- Left Column: Video OR Playlist Preview OR Bulk Summary -->
                 <StackPanel Grid.Column="0">
                     <!-- Single Video Card -->
                     <Border Style="{StaticResource CardBorderStyle}"
@@ -110,7 +176,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Playlist / Channel Card -->
+                    <!-- Playlist / Channel Card with Index Subset & Duration Filter -->
                     <Border Style="{StaticResource CardBorderStyle}"
                             Visibility="{Binding HasPlaylistResult, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
@@ -133,6 +199,33 @@
                                     </TextBlock>
                                 </StackPanel>
                             </Grid>
+
+                            <!-- Playlist Range & Duration Filter Bar -->
+                            <Border Background="{DynamicResource CardElevatedBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Range #" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBox Text="{Binding PlaylistRangeStart, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource ModernTextBoxStyle}" Width="56" Padding="6,4" ToolTip="Start index (1)" />
+                                        <TextBlock Text="to" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="6,0" />
+                                        <TextBox Text="{Binding PlaylistRangeEnd, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource ModernTextBoxStyle}" Width="56" Padding="6,4" ToolTip="End index (blank = end)" />
+
+                                        <TextBlock Text="Duration" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                        <ComboBox ItemsSource="{Binding DurationFilterOptions}"
+                                                  SelectedItem="{Binding SelectedDurationFilter}"
+                                                  Width="150" Padding="8,5" />
+                                        <TextBox Text="{Binding DurationFilterMinutes, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource ModernTextBoxStyle}" Width="52" Padding="6,4" Margin="6,0,4,0" ToolTip="Minutes" />
+                                        <TextBlock Text="min" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                                        <Button Content="Apply" Command="{Binding ApplyPlaylistFiltersCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" Margin="0,0,6,0" />
+                                        <Button Content="Reset" Command="{Binding ResetPlaylistFiltersCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}" Padding="10,5" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
 
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                 <Button Content="Select All" Command="{Binding SelectAllPlaylistVideosCommand}"
@@ -169,7 +262,12 @@
                                                 </Border>
                                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Entry.Title}" FontWeight="Medium" FontSize="12.5" />
-                                                    <TextBlock Text="{Binding Entry.ChannelName}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" />
+                                                    <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5">
+                                                        <Run Text="#" />
+                                                        <Run Text="{Binding Entry.Index, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Entry.ChannelName, Mode=OneWay}" />
+                                                    </TextBlock>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="8,0,4,0"
                                                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
@@ -181,10 +279,43 @@
                             </ListBox>
                         </StackPanel>
                     </Border>
+
+                    <!-- Bulk Mode Info Card -->
+                    <Border Style="{StaticResource CardBorderStyle}"
+                            Visibility="{Binding IsBulkMode, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Bulk Batch Queue Mode" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Configure your preferred format, quality, naming template, and duplicate handling on the right, then click Analyze &amp; Queue All above."
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,12" />
+                            <Border Background="{DynamicResource CardElevatedBrush}" CornerRadius="8" Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="Smart Features Active in Bulk Mode:" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,0,6" />
+                                    <TextBlock Text="• Mix single video links, playlist links, and channel handles together" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2" />
+                                    <TextBlock Text="• Duplicate URLs in the batch are automatically deduplicated" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2" />
+                                    <TextBlock Text="• Drag &amp; drop URLs directly into the text box above" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2" />
+                                    <TextBlock Text="• Smart music tagging extracts artist, song title, album &amp; genre" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- Right Column: Download Options -->
-                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                <Border Grid.Column="2">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasAnyResult}" Value="False" />
+                                        <Condition Binding="{Binding IsBulkMode}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <StackPanel>
                         <TextBlock Text="{helpers:Loc NewDownload_Options}" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,14" />
 
@@ -218,6 +349,10 @@
                                       SelectedValue="{Binding SelectedVideoQuality}"
                                       SelectedValuePath="Quality"
                                       DisplayMemberPath="Label"
+                                      Margin="0,0,0,10" />
+
+                            <CheckBox Content="Prefer highest frame rate (60fps when available)"
+                                      IsChecked="{Binding PreferHighestFps}"
                                       Margin="0,0,0,12" />
                         </StackPanel>
 
@@ -228,15 +363,25 @@
                                       SelectedItem="{Binding SelectedAudioFormat}"
                                       Margin="0,0,0,12" />
 
-                            <TextBlock Text="Target Output Quality" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
-                            <ComboBox ItemsSource="{Binding SupportedAudioBitrates}"
-                                      SelectedItem="{Binding SelectedAudioBitrate}"
-                                      Margin="0,0,0,8" />
+                            <StackPanel Visibility="{Binding ShowAudioBitratePicker, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Target Output Quality" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                                <ComboBox ItemsSource="{Binding SupportedAudioBitrates}"
+                                          SelectedItem="{Binding SelectedAudioBitrate}"
+                                          Margin="0,0,0,8" />
+                            </StackPanel>
 
                             <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
                                 <TextBlock Text="{Binding AudioQualityGuidance}" Foreground="{DynamicResource AccentSecondaryBrush}"
                                            FontSize="11.5" TextWrapping="Wrap" />
                             </Border>
+                        </StackPanel>
+
+                        <!-- Audio Track Language (when video offers multiple dubbed/audio tracks) -->
+                        <StackPanel Visibility="{Binding HasMultipleAudioLanguages, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                            <TextBlock Text="Audio Track Language" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding AvailableAudioLanguages}"
+                                      SelectedItem="{Binding SelectedAudioLanguage}"
+                                      DisplayMemberPath="DisplayName" />
                         </StackPanel>
 
                         <!-- Subtitles & Tagging -->
@@ -247,12 +392,20 @@
                                   Visibility="{Binding DownloadSubtitles, Converter={StaticResource BoolToVis}}"
                                   Margin="0,0,0,12" />
 
-                        <CheckBox Content="Embed metadata (title, channel, album)" IsChecked="{Binding EmbedMetadata}" Margin="0,0,0,8" />
+                        <CheckBox Content="Embed smart metadata (title, artist, album, genre)" IsChecked="{Binding EmbedMetadata}" Margin="0,0,0,8" />
                         <CheckBox Content="Embed cover thumbnail when supported" IsChecked="{Binding EmbedThumbnail}" Margin="0,0,0,8" />
-                        <CheckBox Content="Avoid duplicate files" IsChecked="{Binding AvoidDuplicates}" Margin="0,0,0,8" />
+                        <CheckBox Content="Crop cover art to 1:1 square for music"
+                                  IsChecked="{Binding SquareAlbumArt}"
+                                  Visibility="{Binding EmbedThumbnail, Converter={StaticResource BoolToVis}}"
+                                  Margin="20,0,0,8" />
+
+                        <TextBlock Text="When Output File Exists" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,5" />
+                        <ComboBox ItemsSource="{Binding DuplicateHandlingOptions}"
+                                  SelectedItem="{Binding SelectedDuplicateHandling}"
+                                  Margin="0,0,0,10" />
+
                         <CheckBox Content="Preserve playlist ordering (001 - Title)"
                                   IsChecked="{Binding PreservePlaylistOrdering}"
-                                  Visibility="{Binding HasPlaylistResult, Converter={StaticResource BoolToVis}}"
                                   Margin="0,0,0,12" />
 
                         <!-- Output Folder & Template -->
@@ -267,12 +420,13 @@
                                     Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" />
                         </Grid>
 
-                        <TextBlock Text="Filename Template ({title}, {channel}, {index}, {quality})"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                        <TextBlock Text="Filename Template ({title}, {artist}, {songtitle}, {playlist}, {index}, {quality})"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" TextWrapping="Wrap" />
                         <TextBox Text="{Binding FileNameTemplate}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,16" />
 
                         <Button Content="{helpers:Loc Action_AddToQueue}"
                                 Command="{Binding AddToQueueCommand}"
+                                Visibility="{Binding IsBulkMode, Converter={StaticResource BoolToVisInverse}}"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Height="42" />
                     </StackPanel>

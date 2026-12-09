@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using YouTubeDownloader.Services;
@@ -13,9 +14,15 @@ public sealed partial class AboutViewModel : PageViewModelBase
 
     [ObservableProperty] private string _appVersion = "1.0.0";
     [ObservableProperty] private string _updateStatus = "Not checked";
+    [ObservableProperty] private bool _isUpdateAvailable;
+    [ObservableProperty] private string? _releaseNotesUrl;
+    [ObservableProperty] private string? _releaseNotesBody;
     [ObservableProperty] private string _ffmpegVersion = "Checking...";
     [ObservableProperty] private string _runtimeInfo = ".NET 8.0 (Windows x64)";
     [ObservableProperty] private bool _isCheckingUpdates;
+
+    public string CreatorName => "Yassine Boujahd";
+    public string CreatorGitHubUrl => "https://github.com/boujahdyassine";
 
     public AboutViewModel(
         IUpdateService updateService,
@@ -44,11 +51,30 @@ public sealed partial class AboutViewModel : PageViewModelBase
         {
             var result = await _updateService.CheckForUpdatesAsync();
             UpdateStatus = result.StatusMessage;
+            IsUpdateAvailable = result.IsUpdateAvailable;
+            ReleaseNotesUrl = result.ReleaseNotesUrl;
+            ReleaseNotesBody = result.ReleaseNotesBody;
         }
         finally
         {
             IsCheckingUpdates = false;
         }
+    }
+
+    [RelayCommand]
+    private void OpenReleasePage()
+    {
+        var url = !string.IsNullOrWhiteSpace(ReleaseNotesUrl)
+            ? ReleaseNotesUrl
+            : "https://github.com/boujahdyassine/YouTubeDownloader/releases";
+
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void OpenGitHubProfile()
+    {
+        Process.Start(new ProcessStartInfo(CreatorGitHubUrl) { UseShellExecute = true });
     }
 
     [RelayCommand]

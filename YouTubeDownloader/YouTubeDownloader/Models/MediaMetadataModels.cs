@@ -23,12 +23,28 @@ public sealed class FormatQualityOption
     public bool RequiresMuxing { get; init; }
 }
 
+public sealed class AudioLanguageOption
+{
+    public string Code { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public bool IsDefault { get; init; }
+
+    public string DisplayName => string.IsNullOrWhiteSpace(Code)
+        ? "Default / Original Audio"
+        : IsDefault
+            ? $"{Name} ({Code}) [Default]"
+            : $"{Name} ({Code})";
+}
+
 public sealed class AudioSourceOption
 {
     public string Codec { get; init; } = string.Empty;
     public string Container { get; init; } = string.Empty;
     public int SourceBitrateKbps { get; init; }
     public long EstimatedBytes { get; init; }
+    public string? LanguageCode { get; init; }
+    public string? LanguageName { get; init; }
+    public bool IsDefaultLanguage { get; init; }
 }
 
 public sealed class VideoMetadata
@@ -41,9 +57,11 @@ public sealed class VideoMetadata
     public TimeSpan Duration { get; init; }
     public DateTimeOffset? UploadDate { get; init; }
     public string DescriptionPreview { get; init; } = string.Empty;
+    public string FullDescription { get; init; } = string.Empty;
     public string ThumbnailUrl { get; init; } = string.Empty;
     public IReadOnlyList<FormatQualityOption> AvailableVideoOptions { get; init; } = Array.Empty<FormatQualityOption>();
     public IReadOnlyList<AudioSourceOption> AvailableAudioSources { get; init; } = Array.Empty<AudioSourceOption>();
+    public IReadOnlyList<AudioLanguageOption> AvailableAudioLanguages { get; init; } = Array.Empty<AudioLanguageOption>();
     public IReadOnlyList<SubtitleTrackInfo> AvailableSubtitles { get; init; } = Array.Empty<SubtitleTrackInfo>();
     public int HighestSourceAudioBitrateKbps { get; init; }
 }

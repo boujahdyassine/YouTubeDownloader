@@ -172,4 +172,54 @@ public sealed class DownloadQueueServiceTests
         }
         Assert.Equal(DownloadStatus.Completed, task.Status);
     }
+
+    [Fact]
+    public async Task RetryAllFailedAsync_And_BuildErrorReport_HandleFailedTasks()
+    {
+        var engineMock = new Mock<IDownloadEngine>();
+        var shouldFail = true;
+
+        engineMock.Setup(e => e.ExecuteDownloadAsync(It.IsAny<DownloadTaskItem>(), It.IsAny<IProgress<DownloadProgressUpdate>>(), It.IsAny<CancellationToken>()))
+            .Returns((DownloadTaskItem _, IProgress<DownloadProgressUpdate> _, CancellationToken _) =>
+            {
+                if (shouldFail)
+                {
+                    throw new AppDownloadException(ErrorCategory.ContentUnavailable, "Video removed");
+                }
+
+                return Task.CompletedTask;
+            });
+
+        var queue = CreateQueueService(engineMock);
+        await queue.InitializeAsync();
+
+        var task = new DownloadTaskItem
+        {
+            VideoId = "fail1234567",
+            SourceUrl = "https://www.youtube.com/watch?v=fail1234567",
+            Title = "Broken Video",
+            Options = new DownloadOptions { OutputDirectory = Path.GetTempPath() }
+        };
+
+        await queue.EnqueueAsync(task);
+        for (var i = 0; i < 40 && task.Status != DownloadStatus.Failed; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(DownloadStatus.Failed, task.Status);
+
+        var report = queue.BuildErrorReport();
+        Assert.Contains("Broken Video", report);
+        Assert.Contains("Video removed", report);
+
+        shouldFail = false;
+        await queue.RetryAllFailedAsync();
+        for (var i = 0; i < 40 && task.Status != DownloadStatus.Completed; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(DownloadStatus.Completed, task.Status);
+    }
 }

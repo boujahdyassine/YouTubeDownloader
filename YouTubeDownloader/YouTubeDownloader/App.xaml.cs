@@ -28,7 +28,7 @@ public partial class App : Application
             _serilogLogger?.Error(args.Exception, "Unhandled UI exception");
             MessageBox.Show(
                 $"An unexpected error occurred:\n{args.Exception.Message}",
-                "StreamVault YouTube Downloader",
+                "YouDM YouTube Downloader",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             args.Handled = true;

@@ -13,7 +13,7 @@ public static partial class LoggerConfigurator
     public static string GetDefaultLogDirectory()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, "StreamVault", "YouTubeDownloader", "Logs");
+        return Path.Combine(appData, "YouDM", "YouTubeDownloader", "Logs");
     }
 
     public static Logger CreateLogger(string? logDirectory)

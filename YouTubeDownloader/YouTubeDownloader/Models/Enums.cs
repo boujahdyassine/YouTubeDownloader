@@ -26,7 +26,25 @@ public enum AudioFormat
     Mp3,
     M4a,
     Wav,
-    Flac
+    Flac,
+    Opus,
+    Aac,
+    Ogg,
+    SourceAudio
+}
+
+public enum DuplicateHandlingMode
+{
+    Rename,
+    Skip,
+    Overwrite
+}
+
+public enum DurationFilterMode
+{
+    None,
+    ShorterThanMinutes,
+    LongerThanMinutes
 }
 
 public enum VideoQualityPreset

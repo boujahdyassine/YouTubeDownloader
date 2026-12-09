@@ -11,10 +11,23 @@
         <Grid Margin="0,0,0,16">
             <TextBlock Text="{helpers:Loc Queue_Subtitle}" Foreground="{DynamicResource TextSecondaryBrush}"
                        FontSize="13.5" VerticalAlignment="Center" />
-            <Button HorizontalAlignment="Right"
-                    Content="Clear Completed"
-                    Command="{Binding ClearCompletedCommand}"
-                    Style="{StaticResource SecondaryButtonStyle}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Retry Failed"
+                        Command="{Binding RetryAllFailedCommand}"
+                        Visibility="{Binding HasFailedTasks, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                <Button Content="Copy Error Report"
+                        Command="{Binding CopyErrorReportCommand}"
+                        Visibility="{Binding HasFailedTasks, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                <Button Content="Save Error Report"
+                        Command="{Binding SaveErrorReportCommand}"
+                        Visibility="{Binding HasFailedTasks, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                <Button Content="Clear Completed"
+                        Command="{Binding ClearCompletedCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
         </Grid>
 
         <!-- Empty State -->

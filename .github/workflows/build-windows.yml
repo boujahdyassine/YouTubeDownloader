@@ -113,13 +113,13 @@ jobs:
       - name: Upload Portable App (.exe + runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: StreamVault-YouTubeDownloader-Portable-win-x64
+          name: YouDM-Portable-win-x64
           path: YouTubeDownloader/artifacts/publish/win-x64/
 
       - name: Upload Windows Installer (.exe)
         uses: actions/upload-artifact@v4
         with:
-          name: StreamVault-YouTubeDownloader-Setup-x64
+          name: YouDM-Setup-x64
           path: YouTubeDownloader/artifacts/installer/*.exe
 
       - name: Attach to GitHub Release (on tag push)

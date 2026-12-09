@@ -12,7 +12,7 @@ namespace YouTubeDownloader.Services;
 public sealed class StartupService : IStartupService
 {
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppValueName = "StreamVaultYouTubeDownloader";
+    private const string AppValueName = "YouDMYouTubeDownloader";
     private readonly ILogger<StartupService> _logger;
 
     public StartupService(ILogger<StartupService> logger)
@@ -122,7 +122,7 @@ public sealed class Win32TrayNotificationService : INotificationService, IDispos
             uFlags = NifMessage | NifIcon | NifTip,
             uCallbackMessage = callbackMessageId,
             hIcon = LoadIcon(IntPtr.Zero, new IntPtr(32512)), // IDI_APPLICATION fallback
-            szTip = "StreamVault YouTube Downloader"
+            szTip = "YouDM YouTube Downloader"
         };
 
         _iconAdded = Shell_NotifyIcon(NimAdd, ref data);
@@ -198,8 +198,8 @@ public sealed class UpdateService : IUpdateService
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                "https://api.github.com/repos/streamvault/youtube-downloader/releases/latest");
-            request.Headers.UserAgent.ParseAdd("StreamVault-YouTubeDownloader/1.0");
+                "https://api.github.com/repos/boujahdyassine/YouTubeDownloader/releases/latest");
+            request.Headers.UserAgent.ParseAdd("YouDM-YouTubeDownloader/1.0");
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
@@ -209,6 +209,7 @@ public sealed class UpdateService : IUpdateService
                     IsUpdateAvailable = false,
                     CurrentVersion = CurrentVersion,
                     LatestVersion = CurrentVersion,
+                    ReleaseNotesUrl = "https://github.com/boujahdyassine/YouTubeDownloader/releases",
                     StatusMessage = "Up to date"
                 };
             }
@@ -221,6 +222,10 @@ public sealed class UpdateService : IUpdateService
 
             var htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlEl)
                 ? urlEl.GetString()
+                : "https://github.com/boujahdyassine/YouTubeDownloader/releases";
+
+            var body = doc.RootElement.TryGetProperty("body", out var bodyEl)
+                ? bodyEl.GetString()
                 : null;
 
             var hasNewer = Version.TryParse(tag, out var latestVer) &&
@@ -233,6 +238,7 @@ public sealed class UpdateService : IUpdateService
                 CurrentVersion = CurrentVersion,
                 LatestVersion = tag,
                 ReleaseNotesUrl = htmlUrl,
+                ReleaseNotesBody = body,
                 StatusMessage = hasNewer ? $"Update v{tag} available" : "Up to date"
             };
         }
@@ -244,6 +250,7 @@ public sealed class UpdateService : IUpdateService
                 IsUpdateAvailable = false,
                 CurrentVersion = CurrentVersion,
                 LatestVersion = CurrentVersion,
+                ReleaseNotesUrl = "https://github.com/boujahdyassine/YouTubeDownloader/releases",
                 StatusMessage = "Offline"
             };
         }
@@ -273,6 +280,30 @@ public sealed class WpfDialogService : IDialogService
         };
 
         return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileName : null;
+    }
+
+    public string? SaveTextFile(string title, string defaultFileName, string content)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = title,
+            FileName = defaultFileName,
+            Filter = "Text Files (*.txt)|*.txt|All Files (*.*)|*.*",
+            DefaultExt = ".txt"
+        };
+
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return null;
+        }
+
+        System.IO.File.WriteAllText(dialog.FileName, content);
+        return dialog.FileName;
+    }
+
+    public void CopyToClipboard(string text)
+    {
+        Clipboard.SetText(text ?? string.Empty);
     }
 
     public bool Confirm(string title, string message)

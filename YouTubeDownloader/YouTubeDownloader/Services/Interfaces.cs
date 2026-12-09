@@ -31,6 +31,7 @@ public interface IMediaProcessor
     Task<string?> ResolveFFmpegPathAsync(string? configuredPath, CancellationToken cancellationToken = default);
     Task<bool> IsFFmpegAvailableAsync(string? configuredPath, CancellationToken cancellationToken = default);
     Task<string> GetFFmpegVersionAsync(string? configuredPath, CancellationToken cancellationToken = default);
+    void ApplyConversionLimit(int maxConcurrentConversions);
 
     Task MuxStreamsAsync(
         string videoInputPath,
@@ -106,6 +107,8 @@ public interface IDownloadQueueService
     void Resume(Guid taskId);
     void Cancel(Guid taskId);
     Task RetryAsync(Guid taskId);
+    Task RetryAllFailedAsync();
+    string BuildErrorReport();
     Task RemoveAsync(Guid taskId);
     Task ClearCompletedAsync();
     void ApplyConcurrencyLimit(int maxSimultaneousDownloads);
@@ -114,6 +117,8 @@ public interface IDownloadQueueService
 public interface IFileManagementService
 {
     bool HasSufficientDiskSpace(string directoryPath, long requiredBytes, out long availableBytes);
+    bool TryEnsureDirectoryWritable(string directoryPath, out string? errorMessage);
+    bool ShouldSkipExisting(DownloadTaskItem task, string extension, out string existingPath);
     string PrepareOutputPath(DownloadTaskItem task, string extension);
     string GetTempWorkingDirectory();
     IReadOnlyList<LibraryItem> ScanLibrary(string rootDirectory, IReadOnlyList<DownloadHistoryEntry> history);
@@ -158,6 +163,8 @@ public interface IDialogService
 {
     string? BrowseFolder(string title, string? initialPath = null);
     string? BrowseExecutable(string title, string filter);
+    string? SaveTextFile(string title, string defaultFileName, string content);
+    void CopyToClipboard(string text);
     bool Confirm(string title, string message);
     void ShowError(string title, string message);
     void ShowInfo(string title, string message);

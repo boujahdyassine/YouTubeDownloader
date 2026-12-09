@@ -1,1 +1,85 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --sv-app-bg: #f4f5f7;
+  --sv-sidebar-bg: #ffffff;
+  --sv-card-bg: #ffffff;
+  --sv-card-elevated: #f0f2f5;
+  --sv-input-bg: #f9fafb;
+  --sv-border: #e5e7eb;
+  --sv-text-primary: #111827;
+  --sv-text-secondary: #6b7280;
+  --sv-accent: #8b5cf6;
+  --sv-accent-secondary: #7c3aed;
+  --sv-accent-soft: rgba(139, 92, 246, 0.12);
+  --sv-danger: #dc2626;
+  --sv-success: #059669;
+  --sv-warning: #d97706;
+}
+
+.dark {
+  color-scheme: dark;
+  --sv-app-bg: #101114;
+  --sv-sidebar-bg: #17181d;
+  --sv-card-bg: #1e2026;
+  --sv-card-elevated: #242730;
+  --sv-input-bg: #14161b;
+  --sv-border: #2a2d36;
+  --sv-text-primary: #f5f5f5;
+  --sv-text-secondary: #92949e;
+  --sv-accent: #8b5cf6;
+  --sv-accent-secondary: #a78bfa;
+  --sv-accent-soft: rgba(139, 92, 246, 0.16);
+  --sv-danger: #ef4444;
+  --sv-success: #10b981;
+  --sv-warning: #f59e0b;
+}
+
+select,
+select option,
+input,
+textarea {
+  color: var(--sv-text-primary);
+  background-color: var(--sv-input-bg);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle desktop-like scrollbar */
+.sv-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.sv-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sv-scroll::-webkit-scrollbar-thumb {
+  background: var(--sv-border);
+  border-radius: 999px;
+}
+
+.sv-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--sv-text-secondary);
+}

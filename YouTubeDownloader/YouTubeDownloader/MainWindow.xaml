@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:helpers="clr-namespace:YouTubeDownloader.Helpers"
         xmlns:vm="clr-namespace:YouTubeDownloader.ViewModels"
-        Title="StreamVault YouTube Downloader"
+        Title="YouDM YouTube Downloader"
+        Icon="pack://application:,,,/Assets/app.ico"
         Width="1260" Height="790"
         MinWidth="980" MinHeight="640"
         WindowStartupLocation="CenterScreen"
@@ -42,11 +43,11 @@
                     <!-- Brand Header -->
                     <StackPanel Orientation="Horizontal" Margin="18,18,18,22">
                         <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentPrimaryBrush}">
-                            <Path Data="{StaticResource IconDownload}" Stroke="#FFFFFF" StrokeThickness="2"
-                                  Width="16" Height="16" Stretch="Uniform" />
+                            <Path Data="{StaticResource IconYouDMLogo}" Fill="#FFFFFF"
+                                  Width="21" Height="21" Stretch="Uniform" />
                         </Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="StreamVault" FontSize="15" FontWeight="Bold" />
+                            <TextBlock Text="YouDM" FontSize="15" FontWeight="Bold" />
                             <TextBlock Text="YouTube Downloader" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
                     </StackPanel>

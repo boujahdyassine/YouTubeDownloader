@@ -16,6 +16,8 @@ public partial class MainWindow : Window
 
     private readonly ISettingsService _settingsService;
     private readonly Win32TrayNotificationService _trayService;
+    private readonly IDownloadQueueService _queueService;
+    private readonly IDialogService _dialogService;
     private bool _allowExit;
 
     [DllImport("user32.dll")]
@@ -45,10 +47,14 @@ public partial class MainWindow : Window
 
     public MainWindow(
         ISettingsService settingsService,
-        Win32TrayNotificationService trayService)
+        Win32TrayNotificationService trayService,
+        IDownloadQueueService queueService,
+        IDialogService dialogService)
     {
         _settingsService = settingsService;
         _trayService = trayService;
+        _queueService = queueService;
+        _dialogService = dialogService;
         InitializeComponent();
         SourceInitialized += OnSourceInitialized;
     }
@@ -91,7 +97,7 @@ public partial class MainWindow : Window
 
         try
         {
-            AppendMenu(menu, 0x0000, MenuOpenId, "Open StreamVault");
+            AppendMenu(menu, 0x0000, MenuOpenId, "Open YouDM");
             AppendMenu(menu, 0x0000, MenuExitId, "Exit");
 
             GetCursorPos(out var pt);
@@ -133,6 +139,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!ConfirmExitIfNeeded())
+        {
+            return;
+        }
+
         _allowExit = true;
         Close();
     }
@@ -146,7 +157,33 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!_allowExit && !ConfirmExitIfNeeded())
+        {
+            e.Cancel = true;
+            return;
+        }
+
         base.OnClosing(e);
+    }
+
+    private bool ConfirmExitIfNeeded()
+    {
+        var active = _queueService.ActiveCount;
+        if (active > 0)
+        {
+            return _dialogService.Confirm(
+                "Downloads in Progress",
+                $"{active} download(s) are currently running. Are you sure you want to exit?");
+        }
+
+        if (_settingsService.Current.ConfirmBeforeExit)
+        {
+            return _dialogService.Confirm(
+                "Exit YouDM",
+                "Are you sure you want to close YouDM YouTube Downloader?");
+        }
+
+        return true;
     }
 
     public void RestoreFromTray()

@@ -51,5 +51,6 @@ public sealed class UpdateCheckResult
     public string CurrentVersion { get; init; } = "1.0.0";
     public string LatestVersion { get; init; } = "1.0.0";
     public string? ReleaseNotesUrl { get; init; }
+    public string? ReleaseNotesBody { get; init; }
     public string StatusMessage { get; init; } = string.Empty;
 }

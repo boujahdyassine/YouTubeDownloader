@@ -33,6 +33,40 @@ public static partial class YouTubeUrlParser
     [GeneratedRegex(@"^UC[a-zA-Z0-9_-]{22}$", RegexOptions.Compiled)]
     private static partial Regex ChannelIdRegex();
 
+    public sealed record BulkUrlParseResult(
+        IReadOnlyList<ParsedYouTubeUrl> ValidUrls,
+        IReadOnlyList<string> InvalidTokens);
+
+    public static BulkUrlParseResult ParseMany(string? rawInput)
+    {
+        if (string.IsNullOrWhiteSpace(rawInput))
+        {
+            return new BulkUrlParseResult(Array.Empty<ParsedYouTubeUrl>(), Array.Empty<string>());
+        }
+
+        var tokens = rawInput.Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var valid = new List<ParsedYouTubeUrl>();
+        var invalid = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var token in tokens)
+        {
+            var parsed = Parse(token);
+            if (parsed.UrlType == YouTubeUrlType.Unknown)
+            {
+                invalid.Add(token);
+                continue;
+            }
+
+            if (seen.Add(parsed.NormalizedUrl))
+            {
+                valid.Add(parsed);
+            }
+        }
+
+        return new BulkUrlParseResult(valid, invalid);
+    }
+
     public static ParsedYouTubeUrl Parse(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))

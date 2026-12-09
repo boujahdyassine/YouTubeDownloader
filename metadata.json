@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "StreamVault YouTube Downloader — Live UI Preview",
+  "description": "Interactive desktop UI preview of StreamVault YouTube Downloader (.NET 8 / WPF) for testing layouts, themes, download workflows, and settings.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

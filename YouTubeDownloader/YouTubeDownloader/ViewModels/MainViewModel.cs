@@ -65,8 +65,8 @@ public sealed partial class MainViewModel : ObservableObject
         _updateService = updateService;
 
         DashboardVm = new DashboardViewModel(storage, queueService, fileManagement, settingsService, () => Navigate(AppPage.NewDownload));
-        NewDownloadVm = new NewDownloadViewModel(metadataService, queueService, settingsService, dialogService, () => Navigate(AppPage.DownloadQueue));
-        QueueVm = new DownloadQueueViewModel(queueService, fileManagement);
+        NewDownloadVm = new NewDownloadViewModel(metadataService, queueService, settingsService, dialogService, fileManagement, () => Navigate(AppPage.DownloadQueue));
+        QueueVm = new DownloadQueueViewModel(queueService, fileManagement, dialogService);
         HistoryVm = new DownloadHistoryViewModel(storage, queueService, fileManagement, dialogService);
         LibraryVm = new LibraryViewModel(fileManagement, storage, settingsService, dialogService);
         SettingsVm = new SettingsViewModel(settingsService, themeService, localizationService, startupService, queueService, dialogService, mediaProcessor);

@@ -28,7 +28,7 @@ public sealed class SettingsService : ISettingsService
     public static string GetDefaultSettingsPath()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, "StreamVault", "YouTubeDownloader", "settings.json");
+        return Path.Combine(appData, "YouDM", "YouTubeDownloader", "settings.json");
     }
 
     public static AppSettings CreateDefaults()
@@ -36,7 +36,7 @@ public sealed class SettingsService : ISettingsService
         var videosFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
         var defaultDownloads = string.IsNullOrWhiteSpace(videosFolder)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "YouTubeDownloader")
-            : Path.Combine(videosFolder, "StreamVault");
+            : Path.Combine(videosFolder, "YouDM");
 
         return new AppSettings
         {
@@ -72,6 +72,7 @@ public sealed class SettingsService : ISettingsService
                 }
 
                 loaded.MaxSimultaneousDownloads = Math.Clamp(loaded.MaxSimultaneousDownloads, 1, 8);
+                loaded.MaxConcurrentConversions = Math.Clamp(loaded.MaxConcurrentConversions, 1, 8);
                 loaded.AutomaticRetryCount = Math.Clamp(loaded.AutomaticRetryCount, 0, 10);
                 loaded.NetworkTimeoutSeconds = Math.Clamp(loaded.NetworkTimeoutSeconds, 10, 600);
                 loaded.MaxRetryAttempts = Math.Clamp(loaded.MaxRetryAttempts, 0, 15);

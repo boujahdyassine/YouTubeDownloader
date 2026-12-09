@@ -1,6 +1,6 @@
-# StreamVault YouTube Downloader (Windows 10 & 11 x64)
+# YouDM — YouTube Downloader (Windows 10 & 11 x64)
 
-A modern, native C# (.NET 8 + WPF + MVVM) desktop application for downloading and organizing permitted YouTube videos, public playlists, and public channels.
+Created by **Yassine Boujahd** ([github.com/boujahdyassine](https://github.com/boujahdyassine)) — A modern, native C# (.NET 8 + WPF + MVVM) desktop application for downloading and organizing permitted YouTube videos, public playlists, and public channels.
 
 ---
 
@@ -67,7 +67,7 @@ dotnet run --project YouTubeDownloader/YouTubeDownloader.csproj
 
 Output locations:
 - Self-contained binaries: `artifacts/publish/win-x64/`
-- Windows installer executable: `artifacts/installer/StreamVault-YouTubeDownloader-Setup-x64-1.0.0.exe`
+- Windows installer executable: `artifacts/installer/YouDM-Setup-x64-1.0.0.exe`
 
 ---
 

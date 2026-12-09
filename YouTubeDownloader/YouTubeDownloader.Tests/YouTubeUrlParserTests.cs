@@ -54,4 +54,24 @@ public sealed class YouTubeUrlParserTests
 
         Assert.Equal(YouTubeUrlType.Unknown, parsed.UrlType);
     }
+
+    [Fact]
+    public void ParseMany_ExtractsUniqueValidUrls_AndSeparatesInvalidTokens()
+    {
+        var input = """
+            https://www.youtube.com/watch?v=dQw4w9WgXcQ
+            https://youtu.be/dQw4w9WgXcQ
+            https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf
+            https://www.youtube.com/@BlenderOfficial
+            https://vimeo.com/999999
+            """;
+
+        var result = YouTubeUrlParser.ParseMany(input);
+
+        Assert.Equal(3, result.ValidUrls.Count);
+        Assert.Equal(YouTubeUrlType.Video, result.ValidUrls[0].UrlType);
+        Assert.Equal(YouTubeUrlType.Playlist, result.ValidUrls[1].UrlType);
+        Assert.Equal(YouTubeUrlType.Channel, result.ValidUrls[2].UrlType);
+        Assert.Single(result.InvalidTokens);
+    }
 }

@@ -22,17 +22,23 @@ public sealed partial class SettingsViewModel : PageViewModelBase
     [ObservableProperty] private bool _minimizeToTray;
     [ObservableProperty] private bool _enableNotifications;
     [ObservableProperty] private bool _confirmBeforeDelete;
+    [ObservableProperty] private bool _confirmBeforeExit;
+    [ObservableProperty] private bool _openDestinationFolderOnFinish;
 
     // Downloads
     [ObservableProperty] private string _defaultDownloadDirectory = string.Empty;
     [ObservableProperty] private MediaMode _defaultMediaMode;
     [ObservableProperty] private VideoFormat _defaultVideoFormat;
     [ObservableProperty] private VideoQualityPreset _defaultVideoQuality;
+    [ObservableProperty] private bool _preferHighestFps;
     [ObservableProperty] private int _maxSimultaneousDownloads;
+    [ObservableProperty] private int _maxConcurrentConversions;
     [ObservableProperty] private int _automaticRetryCount;
     [ObservableProperty] private string _fileNameTemplate = "{title}";
-    [ObservableProperty] private bool _avoidDuplicates;
+    [ObservableProperty] private DuplicateHandlingMode _duplicateHandling = DuplicateHandlingMode.Rename;
     [ObservableProperty] private bool _preservePlaylistOrdering;
+    [ObservableProperty] private bool _squareAlbumArt = true;
+    [ObservableProperty] private bool _autoNewlineOnBulkPaste = true;
 
     // Appearance
     [ObservableProperty] private AppThemeMode _theme;
@@ -54,6 +60,8 @@ public sealed partial class SettingsViewModel : PageViewModelBase
     public IReadOnlyList<AppThemeMode> ThemeOptions { get; } = [AppThemeMode.Dark, AppThemeMode.Light];
     public IReadOnlyList<LayoutDensity> DensityOptions { get; } = [LayoutDensity.Comfortable, LayoutDensity.Compact];
     public IReadOnlyList<VideoFormat> VideoFormatOptions { get; } = [VideoFormat.Mp4, VideoFormat.Mkv, VideoFormat.WebM];
+    public IReadOnlyList<DuplicateHandlingMode> DuplicateHandlingOptions { get; } =
+        [DuplicateHandlingMode.Rename, DuplicateHandlingMode.Skip, DuplicateHandlingMode.Overwrite];
     public IReadOnlyList<VideoQualityPreset> VideoQualityOptions { get; } =
     [
         VideoQualityPreset.BestAvailable,
@@ -100,16 +108,22 @@ public sealed partial class SettingsViewModel : PageViewModelBase
         MinimizeToTray = s.MinimizeToTray;
         EnableNotifications = s.EnableNotifications;
         ConfirmBeforeDelete = s.ConfirmBeforeDelete;
+        ConfirmBeforeExit = s.ConfirmBeforeExit;
+        OpenDestinationFolderOnFinish = s.OpenDestinationFolderOnFinish;
 
         DefaultDownloadDirectory = s.DefaultDownloadDirectory;
         DefaultMediaMode = s.DefaultMediaMode;
         DefaultVideoFormat = s.DefaultVideoFormat;
         DefaultVideoQuality = s.DefaultVideoQuality;
+        PreferHighestFps = s.PreferHighestFps;
         MaxSimultaneousDownloads = s.MaxSimultaneousDownloads;
+        MaxConcurrentConversions = s.MaxConcurrentConversions;
         AutomaticRetryCount = s.AutomaticRetryCount;
         FileNameTemplate = s.FileNameTemplate;
-        AvoidDuplicates = s.AvoidDuplicates;
+        DuplicateHandling = s.DuplicateHandling;
         PreservePlaylistOrdering = s.PreservePlaylistOrdering;
+        SquareAlbumArt = s.SquareAlbumArt;
+        AutoNewlineOnBulkPaste = s.AutoNewlineOnBulkPaste;
 
         Theme = s.Theme;
         AccentColorHex = s.AccentColorHex;
@@ -193,15 +207,22 @@ public sealed partial class SettingsViewModel : PageViewModelBase
             MinimizeToTray = MinimizeToTray,
             EnableNotifications = EnableNotifications,
             ConfirmBeforeDelete = ConfirmBeforeDelete,
+            ConfirmBeforeExit = ConfirmBeforeExit,
+            OpenDestinationFolderOnFinish = OpenDestinationFolderOnFinish,
             DefaultDownloadDirectory = DefaultDownloadDirectory.Trim(),
             DefaultMediaMode = DefaultMediaMode,
             DefaultVideoFormat = DefaultVideoFormat,
             DefaultVideoQuality = DefaultVideoQuality,
+            PreferHighestFps = PreferHighestFps,
             MaxSimultaneousDownloads = Math.Clamp(MaxSimultaneousDownloads, 1, 8),
+            MaxConcurrentConversions = Math.Clamp(MaxConcurrentConversions, 1, 8),
             AutomaticRetryCount = Math.Clamp(AutomaticRetryCount, 0, 10),
             FileNameTemplate = string.IsNullOrWhiteSpace(FileNameTemplate) ? "{title}" : FileNameTemplate.Trim(),
-            AvoidDuplicates = AvoidDuplicates,
+            AvoidDuplicates = DuplicateHandling != DuplicateHandlingMode.Overwrite,
+            DuplicateHandling = DuplicateHandling,
             PreservePlaylistOrdering = PreservePlaylistOrdering,
+            SquareAlbumArt = SquareAlbumArt,
+            AutoNewlineOnBulkPaste = AutoNewlineOnBulkPaste,
             Theme = Theme,
             AccentColorHex = AccentColorHex,
             Density = Density,
@@ -217,6 +238,7 @@ public sealed partial class SettingsViewModel : PageViewModelBase
         _themeService.ApplyTheme(Theme, AccentColorHex, Density);
         _localizationService.SetLanguage(Language);
         _queueService.ApplyConcurrencyLimit(updated.MaxSimultaneousDownloads);
+        _mediaProcessor.ApplyConversionLimit(updated.MaxConcurrentConversions);
         FfmpegStatusText = await _mediaProcessor.GetFFmpegVersionAsync(updated.FFmpegPath);
 
         StatusMessage = "Settings saved successfully.";

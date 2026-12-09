@@ -1,7 +1,8 @@
-; Inno Setup Script for StreamVault YouTube Downloader (Windows 10 & 11 x64)
-#define MyAppName "StreamVault YouTube Downloader"
+; Inno Setup Script for YouDM YouTube Downloader (Windows 10 & 11 x64)
+#define MyAppName "YouDM"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "StreamVault"
+#define MyAppPublisher "Yassine Boujahd"
+#define MyAppURL "https://github.com/boujahdyassine"
 #define MyAppExeName "YouTubeDownloader.exe"
 #define PublishDir "..\artifacts\publish\win-x64"
 
@@ -11,25 +12,39 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\StreamVault\YouTubeDownloader
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppURL}
+AppUpdatesURL={#MyAppURL}
+DefaultDirName={autopf}\YouDM
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\artifacts\installer
-OutputBaseFilename=StreamVault-YouTubeDownloader-Setup-x64-{#MyAppVersion}
+OutputBaseFilename=YouDM-Setup-x64-{#MyAppVersion}
 SetupIconFile=..\YouTubeDownloader\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+DisableWelcomePage=no
+WizardImageFile=..\YouTubeDownloader\Assets\wizard-banner.bmp
+WizardSmallImageFile=..\YouTubeDownloader\Assets\wizard-small.bmp
+WizardImageStretch=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+[Messages]
+SetupWindowTitle=YouDM v{#MyAppVersion} Setup
+WelcomeLabel1=Welcome to YouDM
+WelcomeLabel2=Independent YouTube desktop downloader created by Yassine Boujahd.%n%nDownload permitted YouTube videos, playlists, and channels with FFmpeg muxing and smart metadata tagging.%n%nGitHub: https://github.com/boujahdyassine%n%nClick Next to begin installation.
+FinishedHeadingLabel=Completing YouDM Setup
+FinishedLabelNoIcons=YouDM has been installed on your computer.
+FinishedLabel=YouDM has been installed on your computer. You can launch it using the installed shortcuts.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

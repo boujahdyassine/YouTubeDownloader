@@ -115,15 +115,38 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
         var captionManifest = await _youtube.Videos.ClosedCaptions.GetManifestAsync(videoId, cancellationToken);
 
         var videoOptions = BuildSupportedVideoOptions(manifest);
-        var audioSources = manifest.GetAudioOnlyStreams()
+        var audioOnlyStreams = manifest.GetAudioOnlyStreams()
             .OrderByDescending(a => a.Bitrate.BitsPerSecond)
+            .ToList();
+
+        var audioSources = audioOnlyStreams
             .Select(a => new AudioSourceOption
             {
                 Codec = a.AudioCodec,
                 Container = a.Container.Name,
                 SourceBitrateKbps = (int)Math.Round(a.Bitrate.KiloBitsPerSecond),
-                EstimatedBytes = a.Size.Bytes
+                EstimatedBytes = a.Size.Bytes,
+                LanguageCode = a.AudioLanguage?.Code,
+                LanguageName = a.AudioLanguage?.Name,
+                IsDefaultLanguage = a.IsAudioLanguageDefault == true
             })
+            .ToList();
+
+        var audioLanguages = audioOnlyStreams
+            .Where(a => a.AudioLanguage.HasValue)
+            .GroupBy(a => a.AudioLanguage!.Value.Code, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new AudioLanguageOption
+                {
+                    Code = first.AudioLanguage!.Value.Code,
+                    Name = first.AudioLanguage.Value.Name,
+                    IsDefault = g.Any(s => s.IsAudioLanguageDefault == true)
+                };
+            })
+            .OrderByDescending(l => l.IsDefault)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var subtitles = captionManifest.Tracks
@@ -141,11 +164,12 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
             .OrderByDescending(t => t.Resolution.Area)
             .FirstOrDefault()?.Url ?? $"https://i.ytimg.com/vi/{video.Id}/hqdefault.jpg";
 
-        var description = string.IsNullOrWhiteSpace(video.Description)
+        var fullDescription = video.Description ?? string.Empty;
+        var description = string.IsNullOrWhiteSpace(fullDescription)
             ? string.Empty
-            : video.Description.Length > 340
-                ? $"{video.Description[..340].Trim()}..."
-                : video.Description;
+            : fullDescription.Length > 340
+                ? $"{fullDescription[..340].Trim()}..."
+                : fullDescription;
 
         return new VideoMetadata
         {
@@ -157,9 +181,11 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
             Duration = video.Duration ?? TimeSpan.Zero,
             UploadDate = video.UploadDate,
             DescriptionPreview = description,
+            FullDescription = fullDescription,
             ThumbnailUrl = thumb,
             AvailableVideoOptions = videoOptions,
             AvailableAudioSources = audioSources,
+            AvailableAudioLanguages = audioLanguages,
             AvailableSubtitles = subtitles,
             HighestSourceAudioBitrateKbps = audioSources.FirstOrDefault()?.SourceBitrateKbps ?? 128
         };
@@ -358,15 +384,18 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
         IReadOnlyList<VideoOnlyStreamInfo> videoOnly,
         IReadOnlyList<MuxedStreamInfo> muxed,
         VideoFormat targetFormat,
-        int exactHeight)
+        int exactHeight,
+        bool preferHighestFps = true)
     {
-        var candidates = videoOnly.Cast<IVideoStreamInfo>()
+        var baseQuery = videoOnly.Cast<IVideoStreamInfo>()
             .Concat(muxed)
             .Where(s => s.VideoQuality.MaxHeight == exactHeight)
             .Where(s => IsCompatibleWithTargetFormat(s, targetFormat))
-            .OrderByDescending(s => s is VideoOnlyStreamInfo) // Prefer higher quality dash streams + muxing
-            .ThenByDescending(s => s.VideoQuality.Framerate)
-            .ThenByDescending(s => s.Bitrate.BitsPerSecond);
+            .OrderByDescending(s => s is VideoOnlyStreamInfo);
+
+        var candidates = preferHighestFps
+            ? baseQuery.ThenByDescending(s => s.VideoQuality.Framerate).ThenByDescending(s => s.Bitrate.BitsPerSecond)
+            : baseQuery.ThenBy(s => s.VideoQuality.Framerate > 30).ThenByDescending(s => s.Bitrate.BitsPerSecond);
 
         return candidates.FirstOrDefault();
     }
@@ -374,15 +403,19 @@ public sealed class YouTubeMetadataService : IYouTubeMetadataService
     public static IVideoStreamInfo? FindBestVideoStream(
         IReadOnlyList<VideoOnlyStreamInfo> videoOnly,
         IReadOnlyList<MuxedStreamInfo> muxed,
-        VideoFormat targetFormat)
+        VideoFormat targetFormat,
+        bool preferHighestFps = true)
     {
-        return videoOnly.Cast<IVideoStreamInfo>()
+        var baseQuery = videoOnly.Cast<IVideoStreamInfo>()
             .Concat(muxed)
             .Where(s => IsCompatibleWithTargetFormat(s, targetFormat))
-            .OrderByDescending(s => s.VideoQuality.MaxHeight)
-            .ThenByDescending(s => s.VideoQuality.Framerate)
-            .ThenByDescending(s => s.Bitrate.BitsPerSecond)
-            .FirstOrDefault();
+            .OrderByDescending(s => s.VideoQuality.MaxHeight);
+
+        var candidates = preferHighestFps
+            ? baseQuery.ThenByDescending(s => s.VideoQuality.Framerate).ThenByDescending(s => s.Bitrate.BitsPerSecond)
+            : baseQuery.ThenBy(s => s.VideoQuality.Framerate > 30).ThenByDescending(s => s.Bitrate.BitsPerSecond);
+
+        return candidates.FirstOrDefault();
     }
 
     public static IVideoStreamInfo? FindLowestVideoStream(

@@ -13,10 +13,11 @@
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <Product>StreamVault Downloader</Product>
-    <Company>StreamVault</Company>
-    <Description>Professional YouTube Video, Playlist, and Channel Downloader for Windows 10 &amp; 11</Description>
-    <Copyright>Copyright (c) 2026</Copyright>
+    <Product>YouDM</Product>
+    <Company>Yassine Boujahd</Company>
+    <Authors>Yassine Boujahd</Authors>
+    <Description>YouDM — Professional YouTube Video, Playlist, and Channel Downloader for Windows 10 &amp; 11</Description>
+    <Copyright>Copyright (c) 2026 Yassine Boujahd</Copyright>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 

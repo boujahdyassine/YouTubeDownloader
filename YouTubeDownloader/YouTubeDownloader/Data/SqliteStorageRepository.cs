@@ -29,7 +29,7 @@ public sealed class SqliteStorageRepository : IStorageRepository
     public static string GetDefaultDatabasePath()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, "StreamVault", "YouTubeDownloader", "data.db");
+        return Path.Combine(appData, "YouDM", "YouTubeDownloader", "data.db");
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

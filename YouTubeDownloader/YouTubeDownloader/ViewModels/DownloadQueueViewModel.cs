@@ -10,17 +10,30 @@ public sealed partial class DownloadQueueViewModel : PageViewModelBase
 {
     private readonly IDownloadQueueService _queueService;
     private readonly IFileManagementService _fileManagement;
+    private readonly IDialogService _dialogService;
 
     public ObservableCollection<DownloadTaskItem> Tasks => _queueService.Tasks;
 
     [ObservableProperty] private bool _isQueueEmpty = true;
+    [ObservableProperty] private bool _hasFailedTasks;
 
-    public DownloadQueueViewModel(IDownloadQueueService queueService, IFileManagementService fileManagement)
+    public DownloadQueueViewModel(
+        IDownloadQueueService queueService,
+        IFileManagementService fileManagement,
+        IDialogService dialogService)
     {
         _queueService = queueService;
         _fileManagement = fileManagement;
-        _queueService.Tasks.CollectionChanged += (_, _) => IsQueueEmpty = _queueService.Tasks.Count == 0;
+        _dialogService = dialogService;
+        _queueService.Tasks.CollectionChanged += (_, _) => RefreshQueueFlags();
+        _queueService.QueueActivityChanged += (_, _) => RefreshQueueFlags();
+        RefreshQueueFlags();
+    }
+
+    private void RefreshQueueFlags()
+    {
         IsQueueEmpty = _queueService.Tasks.Count == 0;
+        HasFailedTasks = _queueService.Tasks.Any(t => t.Status == DownloadStatus.Failed);
     }
 
     [RelayCommand]
@@ -57,6 +70,27 @@ public sealed partial class DownloadQueueViewModel : PageViewModelBase
         {
             await _queueService.RetryAsync(task.Id);
         }
+    }
+
+    [RelayCommand]
+    private async Task RetryAllFailedAsync()
+    {
+        await _queueService.RetryAllFailedAsync();
+    }
+
+    [RelayCommand]
+    private void CopyErrorReport()
+    {
+        var report = _queueService.BuildErrorReport();
+        _dialogService.CopyToClipboard(report);
+        _dialogService.ShowInfo("Error Report", "Failed task error report copied to clipboard.");
+    }
+
+    [RelayCommand]
+    private void SaveErrorReport()
+    {
+        var report = _queueService.BuildErrorReport();
+        _dialogService.SaveTextFile("Save Error Report", $"YouDM_Errors_{DateTime.Now:yyyyMMdd_HHmm}.txt", report);
     }
 
     [RelayCommand]

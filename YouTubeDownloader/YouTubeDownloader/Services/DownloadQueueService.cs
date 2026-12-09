@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using Microsoft.Extensions.Logging;
@@ -13,6 +15,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
     private readonly IStorageRepository _storage;
     private readonly ISettingsService _settingsService;
     private readonly INotificationService _notificationService;
+    private readonly IFileManagementService? _fileManagement;
     private readonly ILogger<DownloadQueueService> _logger;
 
     private sealed class ActiveTaskRun
@@ -28,6 +31,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
     private readonly SemaphoreSlim _schedulerLock = new(1, 1);
     private int _maxConcurrent;
     private int _activeWorkers;
+    private string? _lastBatchOutputFolder;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -65,13 +69,15 @@ public sealed class DownloadQueueService : IDownloadQueueService
         IStorageRepository storage,
         ISettingsService settingsService,
         INotificationService notificationService,
-        ILogger<DownloadQueueService> logger)
+        ILogger<DownloadQueueService> logger,
+        IFileManagementService? fileManagement = null)
     {
         _downloadEngine = downloadEngine;
         _storage = storage;
         _settingsService = settingsService;
         _notificationService = notificationService;
         _logger = logger;
+        _fileManagement = fileManagement;
         _maxConcurrent = Math.Clamp(settingsService.Current.MaxSimultaneousDownloads, 1, 8);
     }
 
@@ -118,7 +124,10 @@ public sealed class DownloadQueueService : IDownloadQueueService
                     existing.Status is DownloadStatus.Queued or DownloadStatus.FetchingStreams or DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Paused);
             }
 
-            if (isDuplicate && item.Options.AvoidDuplicates)
+            var dedupActiveQueue = item.Options.AvoidDuplicates &&
+                                   item.Options.DuplicateHandling != DuplicateHandlingMode.Overwrite;
+
+            if (isDuplicate && dedupActiveQueue)
             {
                 _logger.LogInformation("Skipped duplicate queued task for video {VideoId}", item.VideoId);
                 continue;
@@ -129,6 +138,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
                 item.Options.OutputDirectory = _settingsService.Current.DefaultDownloadDirectory;
             }
 
+            _lastBatchOutputFolder = item.Options.OutputDirectory;
             await _storage.SaveQueueItemAsync(item, cancellationToken);
             added.Add(item);
         }
@@ -248,6 +258,71 @@ public sealed class DownloadQueueService : IDownloadQueueService
         await _storage.SaveQueueItemAsync(task);
         RaiseActivityChanged();
         ScheduleWorkers();
+    }
+
+    public async Task RetryAllFailedAsync()
+    {
+        List<DownloadTaskItem> failedTasks;
+        lock (_tasksLock)
+        {
+            failedTasks = Tasks.Where(t => t.Status == DownloadStatus.Failed).ToList();
+        }
+
+        if (failedTasks.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var task in failedTasks)
+        {
+            RunOnUiThread(() =>
+            {
+                task.Status = DownloadStatus.Queued;
+                task.ErrorMessage = null;
+                task.ErrorCategory = null;
+                task.ProgressPercentage = 0;
+                task.DownloadedBytes = 0;
+                task.BytesPerSecond = 0;
+                task.EstimatedRemaining = null;
+                task.StatusDetail = "Queued for retry";
+            });
+
+            await _storage.SaveQueueItemAsync(task);
+        }
+
+        RaiseActivityChanged();
+        ScheduleWorkers();
+    }
+
+    public string BuildErrorReport()
+    {
+        List<DownloadTaskItem> failedTasks;
+        lock (_tasksLock)
+        {
+            failedTasks = Tasks.Where(t => t.Status == DownloadStatus.Failed).ToList();
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"YouDM YouTube Downloader - Error Report ({DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss})");
+        sb.AppendLine(new string('-', 72));
+
+        if (failedTasks.Count == 0)
+        {
+            sb.AppendLine("No failed tasks in the current queue.");
+            return sb.ToString();
+        }
+
+        foreach (var item in failedTasks)
+        {
+            sb.AppendLine($"Title:    {item.Title}");
+            sb.AppendLine($"URL:      {item.SourceUrl}");
+            sb.AppendLine($"Format:   {item.FormatLabel} ({item.QualityLabel})");
+            sb.AppendLine($"Category: {item.ErrorCategory?.ToString() ?? "Unknown"}");
+            sb.AppendLine($"Error:    {item.ErrorMessage}");
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
     }
 
     public async Task RemoveAsync(Guid taskId)
@@ -419,6 +494,29 @@ public sealed class DownloadQueueService : IDownloadQueueService
             if (_settingsService.Current.EnableNotifications)
             {
                 _notificationService.NotifyDownloadCompleted(task.Title, task.OutputFilePath);
+            }
+
+            if (_settingsService.Current.OpenDestinationFolderOnFinish && _fileManagement is not null)
+            {
+                bool allDone;
+                lock (_tasksLock)
+                {
+                    allDone = !Tasks.Any(t => t.Id != task.Id && t.Status is
+                        DownloadStatus.Queued or DownloadStatus.FetchingStreams or
+                        DownloadStatus.Downloading or DownloadStatus.Converting or DownloadStatus.Tagging);
+                }
+
+                if (allDone)
+                {
+                    var folderToOpen = !string.IsNullOrWhiteSpace(task.OutputFilePath)
+                        ? Path.GetDirectoryName(task.OutputFilePath)
+                        : _lastBatchOutputFolder ?? _settingsService.Current.DefaultDownloadDirectory;
+
+                    if (!string.IsNullOrWhiteSpace(folderToOpen))
+                    {
+                        _fileManagement.TryOpenDirectory(folderToOpen, out _);
+                    }
+                }
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException || ex is AppDownloadException { Category: ErrorCategory.Cancelled })

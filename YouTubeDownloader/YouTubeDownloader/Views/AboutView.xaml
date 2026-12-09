@@ -3,15 +3,42 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:helpers="clr-namespace:YouTubeDownloader.Helpers">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24">
-        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
             <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
                 <StackPanel>
-                    <TextBlock Text="StreamVault YouTube Downloader" FontSize="20" FontWeight="Bold" />
-                    <TextBlock Text="{Binding AppVersion, StringFormat=Version {0}}"
-                               Foreground="{DynamicResource AccentSecondaryBrush}" FontSize="13.5" Margin="0,4,0,12" />
-                    <TextBlock Text="Native C# (.NET 8 / WPF) desktop application for downloading and organizing permitted YouTube videos, playlists, and channels with FFmpeg muxing and metadata tagging."
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Border Width="42" Height="42" CornerRadius="10" Background="{DynamicResource AccentPrimaryBrush}">
+                            <Path Data="{StaticResource IconYouDMLogo}" Fill="#FFFFFF"
+                                  Width="28" Height="28" Stretch="Uniform" />
+                        </Border>
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="YouDM — YouTube Downloader" FontSize="20" FontWeight="Bold" />
+                            <TextBlock Text="{Binding AppVersion, StringFormat=Version {0}}"
+                                       Foreground="{DynamicResource AccentSecondaryBrush}" FontSize="13.5" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="Native C# (.NET 8 / WPF) desktop application for downloading and organizing permitted YouTube videos, playlists, and channels with FFmpeg muxing and smart metadata tagging."
                                Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="13.5" />
                 </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Creator &amp; Developer" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding CreatorName}" FontSize="16" FontWeight="Bold" />
+                        <TextBlock Text="{Binding CreatorGitHubUrl}" Foreground="{DynamicResource AccentSecondaryBrush}" FontSize="12.5" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Content="GitHub Profile"
+                            Command="{Binding OpenGitHubProfileCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            VerticalAlignment="Center" />
+                </Grid>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
@@ -30,12 +57,45 @@
                         <TextBlock Text="{Binding UpdateStatus}" HorizontalAlignment="Right" FontWeight="SemiBold" />
                     </Grid>
 
+                    <Border Background="{DynamicResource CardElevatedBrush}" CornerRadius="8" Padding="10" Margin="0,12,0,0"
+                            Visibility="{Binding ReleaseNotesBody, Converter={StaticResource NullToVis}}">
+                        <TextBlock Text="{Binding ReleaseNotesBody}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" FontSize="12" MaxHeight="140" />
+                    </Border>
+
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                         <Button Content="Check for Updates" Command="{Binding CheckForUpdatesCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,10,0" />
+                        <Button Content="Download Latest Release" Command="{Binding OpenReleasePageCommand}"
+                                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" />
                         <Button Content="Open Logs Folder" Command="{Binding OpenLogsFolderCommand}"
                                 Style="{StaticResource SecondaryButtonStyle}" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Quick Help & Filename Pattern Guide -->
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Quick Guide &amp; Filename Template Variables" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <TextBlock Text="Use placeholders inside Filename Templates (Settings or New Download) to organize saved files automatically. Missing tags and extra dashes are cleaned automatically:"
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12.5" Margin="0,0,0,10" />
+
+                    <Border Background="{DynamicResource CardElevatedBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{}{title} — Full YouTube video title" FontSize="12.5" Margin="0,2" />
+                            <TextBlock Text="{}{artist} / {songtitle} — Smart artist &amp; song name (parsed from 'Artist - Song' or YouTube Music descriptions)" FontSize="12.5" Margin="0,2" TextWrapping="Wrap" />
+                            <TextBlock Text="{}{channel} — Channel name" FontSize="12.5" Margin="0,2" />
+                            <TextBlock Text="{}{playlist} — Playlist or channel uploads name" FontSize="12.5" Margin="0,2" />
+                            <TextBlock Text="{}{index} — Padded playlist track number (e.g. 001)" FontSize="12.5" Margin="0,2" />
+                            <TextBlock Text="{}{genre} / {year} — Detected [Genre] bracket tag or release year" FontSize="12.5" Margin="0,2" />
+                            <TextBlock Text="{}{quality} / {format} / {id} / {date} — Resolution/bitrate, container format, YouTube ID, and download date" FontSize="12.5" Margin="0,2" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Tips: Switch to 'Bulk Multi-URL' in New Download to paste or drag-and-drop multiple links at once. Choose 'SourceAudio' format for untouched original audio with zero re-encoding, or lower 'FFmpeg Conversions' in Settings to keep CPU usage light during large batches."
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12.5" />
                 </StackPanel>
             </Border>
 

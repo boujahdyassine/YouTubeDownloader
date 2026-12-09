@@ -34,16 +34,22 @@ public sealed class ThemeService : IThemeService
         // Apply custom accent color dynamically
         if (ColorConverter.ConvertFromString(accentColorHex) is Color accentColor)
         {
-            var secondary = Color.FromRgb(
-                (byte)Math.Min(255, accentColor.R + 28),
-                (byte)Math.Min(255, accentColor.G + 36),
-                (byte)Math.Min(255, accentColor.B + 8));
+            var secondary = theme == AppThemeMode.Light
+                ? Color.FromRgb(
+                    (byte)Math.Max(0, accentColor.R - 18),
+                    (byte)Math.Max(0, accentColor.G - 22),
+                    (byte)Math.Max(0, accentColor.B - 10))
+                : Color.FromRgb(
+                    (byte)Math.Min(255, accentColor.R + 28),
+                    (byte)Math.Min(255, accentColor.G + 36),
+                    (byte)Math.Min(255, accentColor.B + 8));
 
             app.Resources["AccentPrimaryColor"] = accentColor;
             app.Resources["AccentSecondaryColor"] = secondary;
             app.Resources["AccentPrimaryBrush"] = new SolidColorBrush(accentColor);
             app.Resources["AccentSecondaryBrush"] = new SolidColorBrush(secondary);
-            app.Resources["AccentSoftBrush"] = new SolidColorBrush(Color.FromArgb(34, accentColor.R, accentColor.G, accentColor.B));
+            app.Resources["AccentSoftBrush"] = new SolidColorBrush(
+                Color.FromArgb(theme == AppThemeMode.Light ? (byte)26 : (byte)34, accentColor.R, accentColor.G, accentColor.B));
         }
 
         // Apply density spacing

@@ -61,13 +61,33 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
 
             var manifest = await _youtube.Videos.Streams.GetManifestAsync(videoId, cancellationToken);
 
-            var extension = task.Options.Mode == MediaMode.Video
-                ? task.Options.VideoFormat.ToString().ToLowerInvariant()
-                : task.Options.AudioFormat.ToString().ToLowerInvariant();
+            var audioStreams = manifest.GetAudioOnlyStreams()
+                .OrderByDescending(a => a.Bitrate.BitsPerSecond)
+                .ToList();
+
+            var selectedRawAudio = PickBestAudioStream(
+                audioStreams,
+                task.Options.Mode == MediaMode.Video ? task.Options.VideoFormat : null,
+                task.Options.PreferredAudioLanguageCode);
+
+            var extension = ResolveTargetExtension(task, selectedRawAudio);
+
+            if (_fileManagement.ShouldSkipExisting(task, extension, out var existingPath))
+            {
+                task.OutputFilePath = existingPath;
+                var existingSize = new FileInfo(existingPath).Length;
+                progress.Report(new DownloadProgressUpdate(
+                    DownloadStatus.Completed, 100, existingSize, existingSize, 0, TimeSpan.Zero, "Skipped (already exists)"));
+                return;
+            }
 
             var finalOutputPath = _fileManagement.PrepareOutputPath(task, extension);
             var outputDirectory = Path.GetDirectoryName(finalOutputPath)!;
-            Directory.CreateDirectory(outputDirectory);
+            if (!_fileManagement.TryEnsureDirectoryWritable(outputDirectory, out var writeErr))
+            {
+                throw new AppDownloadException(ErrorCategory.PermissionDenied,
+                    writeErr ?? "Cannot write to the selected output directory.");
+            }
 
             var workDir = Path.Combine(_fileManagement.GetTempWorkingDirectory(), task.Id.ToString("N"));
             Directory.CreateDirectory(workDir);
@@ -95,12 +115,12 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
             if (task.Options.Mode == MediaMode.Audio)
             {
                 await ExecuteAudioDownloadAsync(
-                    task, manifest, workDir, finalOutputPath, tempFiles, progress, cancellationToken);
+                    task, audioStreams, selectedRawAudio, workDir, finalOutputPath, tempFiles, progress, cancellationToken);
             }
             else
             {
                 await ExecuteVideoDownloadAsync(
-                    task, manifest, workDir, finalOutputPath, subtitlePath, tempFiles, progress, cancellationToken);
+                    task, manifest, audioStreams, selectedRawAudio, workDir, finalOutputPath, subtitlePath, tempFiles, progress, cancellationToken);
             }
 
             if (task.Options.EmbedMetadata || task.Options.EmbedThumbnail)
@@ -160,28 +180,49 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
         }
     }
 
+    private static string ResolveTargetExtension(DownloadTaskItem task, AudioOnlyStreamInfo? selectedAudio)
+    {
+        if (task.Options.Mode == MediaMode.Video)
+        {
+            return task.Options.VideoFormat.ToString().ToLowerInvariant();
+        }
+
+        if (task.Options.AudioFormat == AudioFormat.SourceAudio && selectedAudio is not null)
+        {
+            return selectedAudio.Container.Name.Equals("mp4", StringComparison.OrdinalIgnoreCase)
+                ? "m4a"
+                : selectedAudio.Container.Name.ToLowerInvariant();
+        }
+
+        return task.Options.AudioFormat.ToString().ToLowerInvariant();
+    }
+
     private async Task ExecuteAudioDownloadAsync(
         DownloadTaskItem task,
-        StreamManifest manifest,
+        IReadOnlyList<AudioOnlyStreamInfo> audioStreams,
+        AudioOnlyStreamInfo? preselectedAudio,
         string workDir,
         string finalOutputPath,
         List<string> tempFiles,
         IProgress<DownloadProgressUpdate> progress,
         CancellationToken cancellationToken)
     {
-        var audioStream = manifest.GetAudioOnlyStreams()
-            .OrderByDescending(a => a.Bitrate.BitsPerSecond)
-            .FirstOrDefault()
+        var audioStream = preselectedAudio ?? audioStreams.FirstOrDefault()
             ?? throw new AppDownloadException(ErrorCategory.ContentUnavailable, "No audio stream is available for this video.");
 
-        var hasFfmpeg = await _mediaProcessor.IsFFmpegAvailableAsync(_settingsService.Current.FFmpegPath, cancellationToken);
-        if (!hasFfmpeg)
+        var isRawSourceAudio = task.Options.AudioFormat == AudioFormat.SourceAudio;
+
+        if (!isRawSourceAudio)
         {
-            throw new AppDownloadException(ErrorCategory.MissingDependency,
-                "FFmpeg is required to convert audio streams. Configure FFmpeg in Settings > Advanced.");
+            var hasFfmpeg = await _mediaProcessor.IsFFmpegAvailableAsync(_settingsService.Current.FFmpegPath, cancellationToken);
+            if (!hasFfmpeg)
+            {
+                throw new AppDownloadException(ErrorCategory.MissingDependency,
+                    "FFmpeg is required to convert audio streams. Configure FFmpeg in Settings > Advanced.");
+            }
         }
 
-        var requiredBytes = audioStream.Size.Bytes * 2;
+        var requiredBytes = isRawSourceAudio ? audioStream.Size.Bytes : audioStream.Size.Bytes * 2;
         if (!_fileManagement.HasSufficientDiskSpace(Path.GetDirectoryName(finalOutputPath)!, requiredBytes, out var available))
         {
             throw new AppDownloadException(ErrorCategory.InsufficientDiskSpace,
@@ -197,9 +238,19 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
             audioStream.Size.Bytes,
             0,
             audioStream.Size.Bytes,
-            0.75,
+            isRawSourceAudio ? 0.96 : 0.75,
             progress,
             cancellationToken);
+
+        if (isRawSourceAudio)
+        {
+            if (File.Exists(finalOutputPath))
+            {
+                File.Delete(finalOutputPath);
+            }
+            File.Move(rawAudioPath, finalOutputPath);
+            return;
+        }
 
         progress.Report(new DownloadProgressUpdate(
             DownloadStatus.Converting, 75, audioStream.Size.Bytes, audioStream.Size.Bytes, 0, null,
@@ -226,6 +277,8 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
     private async Task ExecuteVideoDownloadAsync(
         DownloadTaskItem task,
         StreamManifest manifest,
+        IReadOnlyList<AudioOnlyStreamInfo> audioOnly,
+        AudioOnlyStreamInfo? preferredAudio,
         string workDir,
         string finalOutputPath,
         string? subtitlePath,
@@ -235,15 +288,20 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
     {
         var videoOnly = manifest.GetVideoOnlyStreams().ToList();
         var muxed = manifest.GetMuxedStreams().ToList();
-        var audioOnly = manifest.GetAudioOnlyStreams().OrderByDescending(a => a.Bitrate.BitsPerSecond).ToList();
 
-        var selectedVideo = SelectVideoStream(videoOnly, muxed, task.Options.VideoFormat, task.Options.VideoQuality)
+        var selectedVideo = SelectVideoStream(
+                videoOnly,
+                muxed,
+                task.Options.VideoFormat,
+                task.Options.VideoQuality,
+                task.Options.PreferHighestFps)
             ?? throw new AppDownloadException(ErrorCategory.ContentUnavailable,
                 "No compatible video stream was found for the selected format and quality.");
 
         if (selectedVideo is MuxedStreamInfo muxedStream &&
             muxedStream.Container.Name.Equals(task.Options.VideoFormat.ToString(), StringComparison.OrdinalIgnoreCase) &&
-            string.IsNullOrWhiteSpace(subtitlePath))
+            string.IsNullOrWhiteSpace(subtitlePath) &&
+            string.IsNullOrWhiteSpace(task.Options.PreferredAudioLanguageCode))
         {
             if (!_fileManagement.HasSufficientDiskSpace(Path.GetDirectoryName(finalOutputPath)!, muxedStream.Size.Bytes, out var avail))
             {
@@ -280,7 +338,8 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
                 "FFmpeg is required for high-definition video muxing and format conversion. Configure FFmpeg in Settings > Advanced.");
         }
 
-        if (selectedVideo is MuxedStreamInfo singleMuxed)
+        if (selectedVideo is MuxedStreamInfo singleMuxed &&
+            string.IsNullOrWhiteSpace(task.Options.PreferredAudioLanguageCode))
         {
             if (!_fileManagement.HasSufficientDiskSpace(Path.GetDirectoryName(finalOutputPath)!, singleMuxed.Size.Bytes * 2, out var avail))
             {
@@ -306,7 +365,7 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
             return;
         }
 
-        var selectedAudio = PickBestCompatibleAudio(audioOnly, task.Options.VideoFormat)
+        var selectedAudio = preferredAudio ?? PickBestAudioStream(audioOnly, task.Options.VideoFormat, task.Options.PreferredAudioLanguageCode)
             ?? throw new AppDownloadException(ErrorCategory.ContentUnavailable, "No compatible audio stream found.");
 
         var totalBytes = selectedVideo.Size.Bytes + selectedAudio.Size.Bytes;
@@ -363,11 +422,12 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
         IReadOnlyList<VideoOnlyStreamInfo> videoOnly,
         IReadOnlyList<MuxedStreamInfo> muxed,
         VideoFormat format,
-        VideoQualityPreset quality)
+        VideoQualityPreset quality,
+        bool preferHighestFps)
     {
         if (quality == VideoQualityPreset.BestAvailable)
         {
-            return YouTubeMetadataService.FindBestVideoStream(videoOnly, muxed, format);
+            return YouTubeMetadataService.FindBestVideoStream(videoOnly, muxed, format, preferHighestFps);
         }
 
         if (quality == VideoQualityPreset.LowestAvailable)
@@ -386,41 +446,71 @@ public sealed class YouTubeDownloadEngine : IDownloadEngine
             _ => 1080
         };
 
-        var exact = YouTubeMetadataService.FindMatchingVideoStream(videoOnly, muxed, format, targetHeight);
+        var exact = YouTubeMetadataService.FindMatchingVideoStream(videoOnly, muxed, format, targetHeight, preferHighestFps);
         if (exact is not null)
         {
             return exact;
         }
 
         // Fall back to highest stream at or below requested height
-        return videoOnly.Cast<IVideoStreamInfo>()
+        var fallbackQuery = videoOnly.Cast<IVideoStreamInfo>()
             .Concat(muxed)
             .Where(s => s.VideoQuality.MaxHeight <= targetHeight)
             .Where(s => format == VideoFormat.Mkv ||
                         s.Container.Name.Equals(format.ToString(), StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(s => s.VideoQuality.MaxHeight)
-            .ThenByDescending(s => s.Bitrate.BitsPerSecond)
-            .FirstOrDefault()
-            ?? YouTubeMetadataService.FindBestVideoStream(videoOnly, muxed, format);
+            .OrderByDescending(s => s.VideoQuality.MaxHeight);
+
+        var ordered = preferHighestFps
+            ? fallbackQuery.ThenByDescending(s => s.VideoQuality.Framerate).ThenByDescending(s => s.Bitrate.BitsPerSecond)
+            : fallbackQuery.ThenBy(s => s.VideoQuality.Framerate > 30).ThenByDescending(s => s.Bitrate.BitsPerSecond);
+
+        return ordered.FirstOrDefault()
+            ?? YouTubeMetadataService.FindBestVideoStream(videoOnly, muxed, format, preferHighestFps);
     }
 
-    private static AudioOnlyStreamInfo? PickBestCompatibleAudio(
+    private static AudioOnlyStreamInfo? PickBestAudioStream(
         IReadOnlyList<AudioOnlyStreamInfo> audioOnly,
-        VideoFormat targetFormat)
+        VideoFormat? targetFormat,
+        string? preferredLanguageCode)
     {
+        IEnumerable<AudioOnlyStreamInfo> pool = audioOnly;
+
+        if (!string.IsNullOrWhiteSpace(preferredLanguageCode))
+        {
+            var langMatches = audioOnly
+                .Where(a => a.AudioLanguage.HasValue &&
+                            a.AudioLanguage.Value.Code.Equals(preferredLanguageCode, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (langMatches.Count > 0)
+            {
+                pool = langMatches;
+            }
+        }
+        else
+        {
+            var defaultTracks = audioOnly.Where(a => a.IsAudioLanguageDefault == true).ToList();
+            if (defaultTracks.Count > 0)
+            {
+                pool = defaultTracks;
+            }
+        }
+
+        var list = pool.ToList();
+
         if (targetFormat == VideoFormat.Mp4)
         {
-            return audioOnly.FirstOrDefault(a => a.Container.Name.Equals("mp4", StringComparison.OrdinalIgnoreCase))
-                ?? audioOnly.FirstOrDefault();
+            return list.FirstOrDefault(a => a.Container.Name.Equals("mp4", StringComparison.OrdinalIgnoreCase))
+                ?? list.FirstOrDefault();
         }
 
         if (targetFormat == VideoFormat.WebM)
         {
-            return audioOnly.FirstOrDefault(a => a.Container.Name.Equals("webm", StringComparison.OrdinalIgnoreCase))
-                ?? audioOnly.FirstOrDefault();
+            return list.FirstOrDefault(a => a.Container.Name.Equals("webm", StringComparison.OrdinalIgnoreCase))
+                ?? list.FirstOrDefault();
         }
 
-        return audioOnly.FirstOrDefault();
+        return list.FirstOrDefault();
     }
 
     private async Task DownloadStreamWithResumeAsync(

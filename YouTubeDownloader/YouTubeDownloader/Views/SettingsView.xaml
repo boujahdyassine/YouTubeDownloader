@@ -15,7 +15,9 @@
                     <CheckBox Content="Launch automatically on Windows startup" IsChecked="{Binding LaunchAtStartup}" Margin="0,0,0,8" />
                     <CheckBox Content="Minimize to system tray when closed" IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,8" />
                     <CheckBox Content="Enable desktop notifications" IsChecked="{Binding EnableNotifications}" Margin="0,0,0,8" />
-                    <CheckBox Content="Ask confirmation before deleting files" IsChecked="{Binding ConfirmBeforeDelete}" />
+                    <CheckBox Content="Ask confirmation before deleting files" IsChecked="{Binding ConfirmBeforeDelete}" Margin="0,0,0,8" />
+                    <CheckBox Content="Ask confirmation before exiting application" IsChecked="{Binding ConfirmBeforeExit}" Margin="0,0,0,8" />
+                    <CheckBox Content="Open destination folder automatically when queue finishes" IsChecked="{Binding OpenDestinationFolderOnFinish}" />
                 </StackPanel>
             </Border>
 
@@ -45,10 +47,14 @@
                         </StackPanel>
                     </UniformGrid>
 
-                    <UniformGrid Columns="2" Margin="0,0,0,12">
+                    <UniformGrid Columns="3" Margin="0,0,0,12">
                         <StackPanel Margin="0,0,10,0">
-                            <TextBlock Text="Max Simultaneous Downloads (1 - 8)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                            <TextBlock Text="Simultaneous Downloads (1 - 8)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
                             <TextBox Text="{Binding MaxSimultaneousDownloads}" Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="FFmpeg Conversions (1 - 8)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                            <TextBox Text="{Binding MaxConcurrentConversions}" Style="{StaticResource ModernTextBoxStyle}" />
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Text="Automatic Retry Count" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
@@ -56,11 +62,20 @@
                         </StackPanel>
                     </UniformGrid>
 
-                    <TextBlock Text="File Naming Template" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
-                    <TextBox Text="{Binding FileNameTemplate}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
+                    <UniformGrid Columns="2" Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="File Naming Template" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                            <TextBox Text="{Binding FileNameTemplate}" Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="When Output File Exists" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding DuplicateHandlingOptions}" SelectedItem="{Binding DuplicateHandling}" />
+                        </StackPanel>
+                    </UniformGrid>
 
-                    <CheckBox Content="Avoid duplicate downloads &amp; filenames" IsChecked="{Binding AvoidDuplicates}" Margin="0,0,0,8" />
-                    <CheckBox Content="Preserve playlist ordering prefix" IsChecked="{Binding PreservePlaylistOrdering}" />
+                    <CheckBox Content="Prefer highest frame rate streams (60fps when available)" IsChecked="{Binding PreferHighestFps}" Margin="0,0,0,8" />
+                    <CheckBox Content="Preserve playlist ordering prefix (001 - Title)" IsChecked="{Binding PreservePlaylistOrdering}" Margin="0,0,0,8" />
+                    <CheckBox Content="Crop audio cover art to 1:1 square automatically" IsChecked="{Binding SquareAlbumArt}" />
                 </StackPanel>
             </Border>
 

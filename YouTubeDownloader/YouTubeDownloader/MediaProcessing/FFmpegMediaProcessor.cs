@@ -13,6 +13,9 @@ public sealed partial class FFmpegMediaProcessor : IMediaProcessor
 {
     private readonly ISettingsService _settingsService;
     private readonly ILogger<FFmpegMediaProcessor> _logger;
+    private readonly object _conversionGateLock = new();
+    private int _maxConcurrentConversions;
+    private int _activeConversions;
 
     [GeneratedRegex(@"time=(\d{2}):(\d{2}):(\d{2}\.\d+)", RegexOptions.Compiled)]
     private static partial Regex FFmpegTimeRegex();
@@ -21,6 +24,16 @@ public sealed partial class FFmpegMediaProcessor : IMediaProcessor
     {
         _settingsService = settingsService;
         _logger = logger;
+        _maxConcurrentConversions = Math.Clamp(settingsService.Current.MaxConcurrentConversions, 1, 8);
+    }
+
+    public void ApplyConversionLimit(int maxConcurrentConversions)
+    {
+        lock (_conversionGateLock)
+        {
+            _maxConcurrentConversions = Math.Clamp(maxConcurrentConversions, 1, 8);
+            Monitor.PulseAll(_conversionGateLock);
+        }
     }
 
     public Task<string?> ResolveFFmpegPathAsync(string? configuredPath, CancellationToken cancellationToken = default)
@@ -196,9 +209,15 @@ public sealed partial class FFmpegMediaProcessor : IMediaProcessor
             AudioFormat.Mp3 => targetBitrate == AudioBitratePreset.BestAvailable
                 ? "-vn -c:a libmp3lame -q:a 0"
                 : $"-vn -c:a libmp3lame -b:a {bitrateArg}",
-            AudioFormat.M4a => targetBitrate == AudioBitratePreset.BestAvailable
+            AudioFormat.M4a or AudioFormat.Aac => targetBitrate == AudioBitratePreset.BestAvailable
                 ? "-vn -c:a aac -b:a 256k"
                 : $"-vn -c:a aac -b:a {bitrateArg}",
+            AudioFormat.Opus => targetBitrate == AudioBitratePreset.BestAvailable
+                ? "-vn -c:a libopus -b:a 192k"
+                : $"-vn -c:a libopus -b:a {bitrateArg}",
+            AudioFormat.Ogg => targetBitrate == AudioBitratePreset.BestAvailable
+                ? "-vn -c:a libvorbis -q:a 6"
+                : $"-vn -c:a libvorbis -b:a {bitrateArg}",
             AudioFormat.Wav => "-vn -c:a pcm_s16le",
             AudioFormat.Flac => "-vn -c:a flac -compression_level 5",
             _ => "-vn -c:a libmp3lame -b:a 192k"
@@ -221,6 +240,36 @@ public sealed partial class FFmpegMediaProcessor : IMediaProcessor
         return ffmpegPath;
     }
 
+    private async Task AcquireConversionSlotAsync(CancellationToken cancellationToken)
+    {
+        await Task.Run(() =>
+        {
+            lock (_conversionGateLock)
+            {
+                while (_activeConversions >= _maxConcurrentConversions)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Monitor.Wait(_conversionGateLock, 250);
+                }
+
+                _activeConversions++;
+            }
+        }, cancellationToken);
+    }
+
+    private void ReleaseConversionSlot()
+    {
+        lock (_conversionGateLock)
+        {
+            if (_activeConversions > 0)
+            {
+                _activeConversions--;
+            }
+
+            Monitor.PulseAll(_conversionGateLock);
+        }
+    }
+
     private async Task RunFFmpegAsync(
         string ffmpegPath,
         string arguments,
@@ -228,66 +277,74 @@ public sealed partial class FFmpegMediaProcessor : IMediaProcessor
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        using var process = new Process
+        await AcquireConversionSlotAsync(cancellationToken);
+        try
         {
-            StartInfo = new ProcessStartInfo
+            using var process = new Process
             {
-                FileName = ffmpegPath,
-                Arguments = arguments,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            }
-        };
-
-        var errorLines = new List<string>();
-        process.Start();
-
-        var stdOutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-
-        while (!process.StandardError.EndOfStream)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var line = await process.StandardError.ReadLineAsync(cancellationToken);
-            if (line is null)
-            {
-                break;
-            }
-
-            errorLines.Add(line);
-            if (errorLines.Count > 30)
-            {
-                errorLines.RemoveAt(0);
-            }
-
-            if (totalDuration.HasValue && totalDuration.Value.TotalSeconds > 0 && progress is not null)
-            {
-                var match = FFmpegTimeRegex().Match(line);
-                if (match.Success &&
-                    int.TryParse(match.Groups[1].Value, out var h) &&
-                    int.TryParse(match.Groups[2].Value, out var m) &&
-                    double.TryParse(match.Groups[3].Value, CultureInfo.InvariantCulture, out var s))
+                StartInfo = new ProcessStartInfo
                 {
-                    var current = new TimeSpan(0, h, m).Add(TimeSpan.FromSeconds(s));
-                    var pct = Math.Clamp(current.TotalSeconds / totalDuration.Value.TotalSeconds * 100.0, 0, 100);
-                    progress.Report(pct);
+                    FileName = ffmpegPath,
+                    Arguments = arguments,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+            };
+
+            var errorLines = new List<string>();
+            process.Start();
+
+            var stdOutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+
+            while (!process.StandardError.EndOfStream)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var line = await process.StandardError.ReadLineAsync(cancellationToken);
+                if (line is null)
+                {
+                    break;
+                }
+
+                errorLines.Add(line);
+                if (errorLines.Count > 30)
+                {
+                    errorLines.RemoveAt(0);
+                }
+
+                if (totalDuration.HasValue && totalDuration.Value.TotalSeconds > 0 && progress is not null)
+                {
+                    var match = FFmpegTimeRegex().Match(line);
+                    if (match.Success &&
+                        int.TryParse(match.Groups[1].Value, out var h) &&
+                        int.TryParse(match.Groups[2].Value, out var m) &&
+                        double.TryParse(match.Groups[3].Value, CultureInfo.InvariantCulture, out var s))
+                    {
+                        var current = new TimeSpan(0, h, m).Add(TimeSpan.FromSeconds(s));
+                        var pct = Math.Clamp(current.TotalSeconds / totalDuration.Value.TotalSeconds * 100.0, 0, 100);
+                        progress.Report(pct);
+                    }
                 }
             }
+
+            await stdOutTask;
+            await process.WaitForExitAsync(cancellationToken);
+
+            if (process.ExitCode != 0)
+            {
+                var detail = string.Join(Environment.NewLine, errorLines.TakeLast(5));
+                _logger.LogError("FFmpeg exited with code {ExitCode}: {Details}", process.ExitCode, detail);
+                throw new AppDownloadException(
+                    ErrorCategory.ConversionFailed,
+                    $"FFmpeg conversion failed (exit code {process.ExitCode}). Check logs for details.");
+            }
+
+            progress?.Report(100);
         }
-
-        await stdOutTask;
-        await process.WaitForExitAsync(cancellationToken);
-
-        if (process.ExitCode != 0)
+        finally
         {
-            var detail = string.Join(Environment.NewLine, errorLines.TakeLast(5));
-            _logger.LogError("FFmpeg exited with code {ExitCode}: {Details}", process.ExitCode, detail);
-            throw new AppDownloadException(
-                ErrorCategory.ConversionFailed,
-                $"FFmpeg conversion failed (exit code {process.ExitCode}). Check logs for details.");
+            ReleaseConversionSlot();
         }
-
-        progress?.Report(100);
     }
 }
